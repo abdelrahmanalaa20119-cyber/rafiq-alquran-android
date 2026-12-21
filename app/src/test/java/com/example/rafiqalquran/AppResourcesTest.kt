@@ -1,0 +1,38 @@
+package com.example.rafiqalquran
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Guards the Arabic-first contract of the shipped resources: the launcher label must be
+ * defined in Arabic. Runs as a plain JVM test, so it also validates that the resource file
+ * is present in the module.
+ */
+class AppResourcesTest {
+
+    private val stringsXml = File("src/main/res/values/strings.xml")
+
+    @Test
+    fun appNameIsDefinedInArabic() {
+        assertTrue(
+            "Expected strings.xml at ${stringsXml.absolutePath}",
+            stringsXml.isFile,
+        )
+
+        val xml = stringsXml.readText()
+
+        assertTrue("strings.xml must declare app_name", xml.contains("name=\"app_name\""))
+        assertTrue("app_name must use the Arabic application name", xml.contains("رفيق القرآن"))
+    }
+
+    @Test
+    fun foundationMessageIsDefined() {
+        val xml = stringsXml.readText()
+
+        assertTrue(
+            "strings.xml must declare foundation_message",
+            xml.contains("name=\"foundation_message\""),
+        )
+    }
+}
