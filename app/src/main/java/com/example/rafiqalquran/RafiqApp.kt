@@ -19,11 +19,33 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.rafiqalquran.startup.StartupRecoveryCoordinator
+import com.example.rafiqalquran.ui.startup.RafiqStartupGate
 import com.example.rafiqalquran.ui.theme.RafiqAlQuranTheme
 
 /**
- * Application root. Navigation and the design system are added in later phases; for now the
- * root only provides the RTL layout direction required by an Arabic-first product.
+ * Application root.
+ *
+ * Startup recovery runs behind [RafiqStartupGate], so nothing reads user data until a pending
+ * restore from a previous session has been completed or explicitly blocked.
+ */
+@Composable
+fun RafiqApp(
+    startupCoordinator: StartupRecoveryCoordinator,
+    modifier: Modifier = Modifier,
+) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        RafiqStartupGate(coordinator = startupCoordinator, modifier = modifier) {
+            Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                FoundationScreen(modifier = Modifier.padding(innerPadding))
+            }
+        }
+    }
+}
+
+/**
+ * Application root without startup recovery, used by previews and by tests that host the UI
+ * directly. Production entry points must use the coordinator overload.
  */
 @Composable
 fun RafiqApp(modifier: Modifier = Modifier) {

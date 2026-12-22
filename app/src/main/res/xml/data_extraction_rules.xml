@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Android 12+ data extraction rules.
-    User data is excluded from both Cloud Auto Backup and device-to-device transfer, because the
-    product policy is manual, user-controlled backup only.
+
+    Product policy is manual, user-controlled backup only, so every transport is excluded
+    explicitly instead of relying on android:allowBackup alone:
+      * cloud-backup          - Google Drive Auto Backup
+      * device-transfer       - direct device-to-device transfer
+      * cross-platform-transfer - export to other platforms (Android 16 QPR2+, platform="ios")
+
+    The device_* domains cover the credential-encrypted storage that D2D and cross-platform
+    transfers use, while root/file/database/sharedpref/external cover the regular app storage.
+    Cross-platform transfer has no iOS app to match yet; the section is present so that enabling
+    one later cannot silently start shipping user data.
 -->
 <data-extraction-rules>
     <cloud-backup>
@@ -27,4 +36,15 @@
         <exclude domain="device_database" path="." />
         <exclude domain="device_sharedpref" path="." />
     </device-transfer>
+    <cross-platform-transfer platform="ios">
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cross-platform-transfer>
 </data-extraction-rules>

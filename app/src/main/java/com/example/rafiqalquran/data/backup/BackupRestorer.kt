@@ -6,10 +6,11 @@ import com.example.rafiqalquran.data.DataResult
 import com.example.rafiqalquran.data.local.RafiqDatabase
 import com.example.rafiqalquran.data.preferences.SettingsRepository
 import com.example.rafiqalquran.data.preferences.ThemeMode
-import com.example.rafiqalquran.data.runDataCatching
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 data class RestoreSummary(
@@ -22,39 +23,146 @@ data class RestoreSummary(
 )
 
 /**
+ * Failure-injection points.
+ *
+ * A restore that dies at any of these points must leave either the previous data or a journal that
+ * the next start can finish, so tests need to interrupt it exactly there.
+ */
+class RestoreHooks(
+    val afterJournalSaved: () -> Unit = {},
+    val afterDatabaseReplaced: () -> Unit = {},
+    val afterSettingsUpdated: () -> Unit = {},
+    val beforeJournalCleared: () -> Unit = {},
+) {
+    companion object {
+        val None = RestoreHooks()
+    }
+}
+
+/** The recovery operations the startup gate needs. */
+interface PendingRecovery {
+
+    /** True when a journal from an unfinished restore is present. */
+    suspend fun hasPendingRecovery(): Boolean
+
+    /** Finishes an interrupted restore. Returns true when a journal was actually recovered. */
+    suspend fun recoverIfNeeded(): DataResult<Boolean>
+}
+
+/**
  * Restores a backup over the current user data.
  *
  * Order of operations: the whole file is read and validated, then the caller must confirm, then the
- * current data is snapshotted to the [RestoreJournal], then Room is replaced in one transaction and
- * DataStore settings are written. Any failure after the snapshot triggers a rollback from it; a
- * crash leaves the journal behind so [recoverIfNeeded] can finish the rollback on next start.
+ * current data is snapshotted to the [RestoreJournalStore], then Room is replaced in one transaction
+ * and DataStore settings are written, and only then is the journal removed.
+ *
+ * Any failure or cancellation after the first mutation rolls back from the snapshot with
+ * [NonCancellable], so a cancelled restore cannot leave half-replaced data behind. If the rollback
+ * itself fails, the journal is kept and [recoverIfNeeded] finishes the job on the next start.
+ * Restores are serialised: a second caller gets a conflict instead of interleaving writes.
  */
 class BackupRestorer(
     private val database: RafiqDatabase,
     private val settingsRepository: SettingsRepository,
-    private val journal: RestoreJournal,
+    private val journal: RestoreJournalStore,
     private val clock: () -> Long = System::currentTimeMillis,
-) {
+    private val hooks: RestoreHooks = RestoreHooks.None,
+) : PendingRecovery {
+
+    private val restoreLock = Mutex()
 
     suspend fun restore(
         backupBytes: ByteArray,
         password: CharArray,
         confirmed: Boolean,
     ): DataResult<RestoreSummary> = withContext(Dispatchers.IO) {
-        if (password.isEmpty()) {
+        if (!restoreLock.tryLock()) {
             return@withContext DataResult.Failure(
-                DataError.Validation("Backup passphrase must not be empty"),
+                DataError.Conflict("A restore is already running"),
             )
+        }
+        try {
+            performRestore(backupBytes, password, confirmed)
+        } finally {
+            restoreLock.unlock()
+        }
+    }
+
+    override suspend fun hasPendingRecovery(): Boolean = withContext(Dispatchers.IO) {
+        journal.exists()
+    }
+
+    /**
+     * Completes an interrupted restore.
+     *
+     * Runs as [NonCancellable]: once the previous data starts being written back, letting a screen
+     * teardown cancel it halfway would be worse than finishing it.
+     */
+    override suspend fun recoverIfNeeded(): DataResult<Boolean> =
+        withContext(Dispatchers.IO + NonCancellable) {
+            if (!restoreLock.tryLock()) {
+                return@withContext DataResult.Failure(
+                    DataError.Conflict("A restore is already running"),
+                )
+            }
+            try {
+                val snapshot = try {
+                    journal.read(clock())
+                } catch (error: JournalKeyException) {
+                    return@withContext DataResult.Failure(
+                        DataError.JournalUnreadable(
+                            "The restore journal key is unavailable, so a pending restore cannot " +
+                                "be completed",
+                            error,
+                        ),
+                    )
+                } catch (error: JournalContentException) {
+                    return@withContext DataResult.Failure(
+                        DataError.JournalUnreadable(
+                            "The restore journal cannot be read, so a pending restore cannot be " +
+                                "completed",
+                            error,
+                        ),
+                    )
+                } ?: return@withContext DataResult.Success(false)
+
+                try {
+                    replaceAll(snapshot.payload)
+                } catch (error: Exception) {
+                    // The journal stays: the next start retries instead of continuing on mixed data.
+                    return@withContext DataResult.Failure(DataError.Storage(error))
+                }
+
+                try {
+                    journal.clear()
+                } catch (error: Exception) {
+                    // Data is consistent, but the journal still marks an unresolved restore, so this
+                    // is not a success.
+                    return@withContext DataResult.Failure(DataError.Storage(error))
+                }
+                DataResult.Success(true)
+            } finally {
+                restoreLock.unlock()
+            }
+        }
+
+    private suspend fun performRestore(
+        backupBytes: ByteArray,
+        password: CharArray,
+        confirmed: Boolean,
+    ): DataResult<RestoreSummary> {
+        if (password.isEmpty()) {
+            return DataResult.Failure(DataError.Validation("Backup passphrase must not be empty"))
         }
 
         val payload = try {
             readPayload(backupBytes, password)
         } catch (error: BackupException) {
-            return@withContext DataResult.Failure(error.toDataError())
+            return DataResult.Failure(error.toDataError())
         }
 
         if (!confirmed) {
-            return@withContext DataResult.Failure(
+            return DataResult.Failure(
                 DataError.ConfirmationRequired(
                     "Restoring a backup replaces all local user data and must be confirmed",
                 ),
@@ -64,44 +172,57 @@ class BackupRestorer(
         val snapshot = try {
             captureSnapshot()
         } catch (error: Exception) {
-            return@withContext DataResult.Failure(DataError.Storage(error))
+            return DataResult.Failure(DataError.Storage(error))
         }
 
         try {
             journal.save(snapshot)
         } catch (error: Exception) {
-            return@withContext DataResult.Failure(DataError.Storage(error))
+            return DataResult.Failure(DataError.Storage(error))
         }
 
         try {
+            // Failures from here on must roll back, so the hook that simulates an interruption
+            // right after the journal is written lives inside the guarded block.
+            hooks.afterJournalSaved()
             replaceAll(payload)
+            hooks.beforeJournalCleared()
             journal.clear()
-            DataResult.Success(payload.toSummary())
         } catch (cancellation: CancellationException) {
+            rollback(snapshot)
             throw cancellation
         } catch (error: Exception) {
-            val rolledBack = runCatching { replaceAll(snapshot.payload) }.isSuccess
-            if (rolledBack) {
-                journal.clear()
+            rollback(snapshot)
+            return DataResult.Failure(DataError.Storage(error))
+        }
+
+        return DataResult.Success(payload.toSummary())
+    }
+
+    /**
+     * Puts the pre-restore snapshot back.
+     *
+     * Returns true when the data is back to the snapshot. The journal is removed only in that case;
+     * otherwise it survives so the next start can finish the rollback.
+     */
+    private suspend fun rollback(snapshot: RestoreSnapshot): Boolean =
+        withContext(NonCancellable) {
+            val restored = try {
+                replaceAll(snapshot.payload)
+                true
+            } catch (error: Exception) {
+                false
             }
-            DataResult.Failure(DataError.Storage(error))
+            if (restored) {
+                try {
+                    journal.clear()
+                } catch (error: Exception) {
+                    // Re-applying the same snapshot on the next start is idempotent, so leaving the
+                    // journal behind is safe and keeps the interruption visible.
+                }
+            }
+            restored
         }
-    }
-
-    /** Completes an interrupted restore, if one was left behind. Returns true when it rolled back. */
-    suspend fun recoverIfNeeded(): DataResult<Boolean> = withContext(Dispatchers.IO) {
-        val snapshot = try {
-            journal.read(clock())
-        } catch (error: BackupException) {
-            return@withContext DataResult.Failure(error.toDataError())
-        } ?: return@withContext DataResult.Success(false)
-
-        runDataCatching {
-            replaceAll(snapshot.payload)
-            journal.clear()
-            true
-        }
-    }
 
     private suspend fun captureSnapshot(): RestoreSnapshot = RestoreSnapshot(
         payload = BackupPayload(
@@ -130,10 +251,14 @@ class BackupRestorer(
             database.activityCompletionDao().insertAll(payload.activities)
         }
 
+        hooks.afterDatabaseReplaced()
+
         when (val result = settingsRepository.setThemeMode(payload.themeMode)) {
             is DataResult.Failure -> throw result.error
             is DataResult.Success -> Unit
         }
+
+        hooks.afterSettingsUpdated()
     }
 
     private fun readPayload(bytes: ByteArray, password: CharArray): BackupPayload {
@@ -160,6 +285,7 @@ class BackupRestorer(
         if (header.cipherAlgorithm != BackupFormat.CIPHER_ALGORITHM) {
             throw BackupException.UnsupportedVersion("Unsupported cipher: ${header.cipherAlgorithm}")
         }
+        // Bounded before any key derivation: an absurd work factor is a denial-of-service vector.
         if (header.kdfIterations !in
             BackupFormat.KDF_MIN_ITERATIONS..BackupFormat.KDF_MAX_ITERATIONS
         ) {

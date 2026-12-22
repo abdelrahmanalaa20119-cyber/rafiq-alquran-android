@@ -4,12 +4,13 @@ Rafiq Al-Quran (رفيق القرآن) – A premium Islamic Android application
 
 ## Project status
 
-**Phase 3 — local data and offline foundation.**
+**Phase 3.1 — local data and offline foundation, hardened.**
 
 The repository contains the buildable application skeleton plus the local data layer: a Room
-database for user data, DataStore for preferences, repositories with explicit error types, and a
-passphrase-encrypted backup/restore path. There are still no product features: no Quran content, no
-prayer times, no audio, no notifications and no screens beyond the placeholder.
+database for user data, DataStore for preferences, repositories with explicit error types, an
+encrypted backup/restore path, and an encrypted restore journal that is finished automatically at
+startup. There are still no product features: no Quran content, no prayer times, no audio, no
+notifications and no screens beyond the placeholder and the startup gate.
 
 ## Technology stack
 
@@ -55,22 +56,22 @@ Minimum supported Android version: **Android 8.0 (API 26)**.
 │       ├── main/
 │       │   ├── AndroidManifest.xml
 │       │   ├── java/com/example/rafiqalquran/
-│       │   │   ├── MainActivity.kt
-│       │   │   ├── RafiqApp.kt
+│       │   │   ├── MainActivity.kt            # builds the startup coordinator before any UI
+│       │   │   ├── RafiqApp.kt                # root, gated by startup recovery
 │       │   │   ├── data/
 │       │   │   │   ├── DataResult.kt          # DataResult + DataError taxonomy
-│       │   │   │   ├── backup/                # encrypted export/restore + restore journal
+│       │   │   │   ├── backup/                # encrypted backup + encrypted restore journal
 │       │   │   │   ├── local/                 # Room database, entities, DAOs
 │       │   │   │   ├── preferences/           # DataStore settings
 │       │   │   │   └── repository/            # repositories over DAOs and DataStore
-│       │   │   └── ui/theme/
-│       │   │       ├── Color.kt
-│       │   │       ├── Theme.kt
-│       │   │       └── Type.kt
+│       │   │   ├── startup/                   # startup recovery state machine
+│       │   │   └── ui/
+│       │   │       ├── startup/               # startup gate screens
+│       │   │       └── theme/
 │       │   └── res/
-│       │       └── xml/                       # backup exclusion rules
+│       │       └── xml/                       # backup / transfer exclusion rules
 │       ├── test/         # local unit tests (JUnit 4 + Robolectric)
-│       └── androidTest/  # Compose UI test and on-device persistence test
+│       └── androidTest/  # Compose UI tests and on-device persistence test
 ├── gradle/
 │   ├── libs.versions.toml
 │   └── wrapper/
@@ -113,46 +114,104 @@ user data. Any future version bump must add an explicit `Migration` plus a migra
 
 `data/repository` wraps the DAOs and DataStore behind interfaces. Operations return
 `DataResult<T>`; failures are one of `DataError.Storage`, `Validation`, `Conflict`, `Crypto`,
-`Unsupported` or `ConfirmationRequired`. Inputs are validated before they reach SQLite, so callers
-never need to interpret `SQLiteConstraintException`.
+`Unsupported`, `ConfirmationRequired` or `JournalUnreadable`. Inputs are validated before they reach
+SQLite, so callers never need to interpret `SQLiteConstraintException`.
+
+## Startup recovery
+
+`MainActivity` builds a `StartupRecoveryCoordinator` before it composes any screen, and
+`RafiqStartupGate` renders the feature surface only in `StartupState.Ready`:
+
+| State | What the user sees |
+| --- | --- |
+| `Checking` | "جارٍ التحقق من سلامة بياناتك…" - no user data read |
+| `Recovering` | "جارٍ إكمال استعادة سابقة لبياناتك…" - no user data read |
+| `Ready` | the application surface |
+| `Blocked` | an explicit error and a retry button; the journal is preserved |
+
+Guarantees:
+
+- A pending journal is detected on every start, before anything reads user data.
+- Recovery runs as `NonCancellable`, so a screen teardown cannot abandon it halfway.
+- A failed recovery blocks the app instead of continuing on possibly inconsistent data.
+- A blocked state is retryable; the next attempt, or the next launch, finishes the same journal.
+- The journal is never deleted on failure, and an unreadable journal is reported, never ignored.
+
+## Restore journal
+
+The journal is the pre-restore snapshot that makes a restore reversible. It holds user notes and
+other personal data, so it is encrypted and written atomically.
+
+```text
+magic "RFQJ" | format version (1) | nonce length (1) | nonce (12) | AES-GCM ciphertext
+```
+
+- Key: AES-256 in the **Android Keystore** (alias `rafiq_restore_journal_v1`), created on first use,
+  never exported, not tied to user authentication so recovery can finish before the user unlocks.
+- Nonce: fresh random 12 bytes for every write; the header is authenticated as additional data, so
+  editing the format metadata invalidates the file.
+- Location: `noBackupFilesDir/restore/`, which Android never backs up or transfers.
+- Writes go through `android.util.AtomicFile` (`startWrite` / `finishWrite` / `failWrite`): the
+  previous journal stays intact until the new one is fully written and synced, so an interrupted
+  write cannot destroy the only recoverable copy.
+- Removal happens only after the restore has fully completed or been rolled back, and a failed
+  removal is reported rather than swallowed (a surviving file would resurrect the snapshot).
+- An unreadable journal (`JournalContentException`) surfaces as `DataError.JournalUnreadable`, which
+  blocks startup with a distinct message instead of being treated as "no journal".
 
 ## Backup and restore
 
-Backups are created and restored only on explicit user action. The format is a small binary
-container:
+Backups are created and restored only on explicit user action. The format is unchanged from Phase 3:
 
 ```text
 magic "RFQB" | envelope version | header length | header JSON | AES-GCM ciphertext
 ```
 
-- Key derivation: PBKDF2-HMAC-SHA256, 210 000 iterations, 256-bit key, random 16-byte salt.
-- Encryption: AES-GCM with a random 12-byte nonce and a 128-bit tag.
-- The header (format id, format version, app version, KDF parameters, salt, nonce) is passed to
-  AES-GCM as additional authenticated data, so editing the metadata invalidates the file.
+- Key derivation: PBKDF2-HMAC-SHA256, **600 000 iterations** for new backups, 256-bit key, random
+  16-byte salt.
+- Encryption: AES-GCM with a fresh random 12-byte nonce and a 128-bit tag; the header is
+  authenticated as additional data.
+- Restore reads the iteration count from the authenticated header, so backups written with the
+  Phase 3 work factor (210 000) keep restoring. Values outside 100 000–1 000 000 are rejected
+  **before** any key derivation, so a crafted file cannot pin a CPU.
 - Only user data and supported settings are exported: no Quran text, images, fonts, audio, cache
   files, device paths or credentials.
-- Restore reads and validates the entire file before touching stored data, requires an explicit
-  confirmation flag, snapshots current data to a restore journal, replaces Room in one transaction,
-  then writes settings. Any failure rolls back from the snapshot; if the process dies mid-restore,
-  `BackupRestorer.recoverIfNeeded()` completes the rollback on the next start.
 - There is no password recovery. A forgotten passphrase means the backup cannot be opened.
+- Passphrase policy: at least 8 characters are enforced when creating a backup. That is a floor,
+  not a recommendation - the file is offline-attackable, so the UI should steer users towards a long
+  or generated passphrase.
+- Temporary passphrase copies and the `PBEKeySpec` are cleared after use. Derived key material is
+  held by the JCE provider and cannot be reliably zeroed from Kotlin, and nothing is ever logged.
 
-Export and import use the Storage Access Framework, so the app needs no storage permission. The
-SAF write/read wrapper (`BackupExporter.export`, `BackupRestorer.restore` with a `Uri`) is covered by
-the byte-level tests below but has not been exercised against a real document provider yet.
+### Restore order and rollback policy
+
+1. Read and validate the whole file (format, KDF bounds, structure, duplicates, dates, size).
+2. Require explicit confirmation.
+3. Snapshot current Room data and settings into the encrypted journal.
+4. Replace Room data in one transaction.
+5. Write DataStore settings.
+6. Remove the journal.
+
+Any exception or cancellation after step 3 rolls back from the snapshot inside `NonCancellable`.
+If the rollback itself fails, the journal is kept and the next start completes it. A restore never
+reports success while a journal is still pending, and concurrent restores are rejected with
+`DataError.Conflict` instead of interleaving.
 
 ## Privacy and offline behaviour
 
 - The app requests no sensitive permissions. The only entry in the merged manifest is
   `com.example.rafiqalquran.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, injected by `androidx.core`;
   there is no `INTERNET`, storage, notification, exact-alarm or boot permission.
-- `android:allowBackup="false"` disables Android Auto Backup. Device-transfer behaviour differs
-  between manufacturers, so `res/xml/data_extraction_rules.xml` (Android 12+) and
-  `res/xml/backup_rules.xml` (Android 8-11) additionally exclude every data domain from both
-  cloud backup and device transfer.
+- `android:allowBackup="false"` disables Android Auto Backup.
+- `res/xml/data_extraction_rules.xml` (Android 12+) excludes every domain explicitly for all three
+  transports - `cloud-backup`, `device-transfer` and `cross-platform-transfer` (Android 16 QPR2+,
+  `platform="ios"`) - because `allowBackup` alone is not enough and OEM device-transfer behaviour
+  varies.
+- `res/xml/backup_rules.xml` does the same for Android 8–11 (`full-backup-content`).
 - Nothing is written outside the app's private storage except a backup file the user explicitly
   saves through the system picker.
-- No secrets, API keys or credentials are stored in the repository or in the database.
+- No secrets, API keys or credentials are stored in the repository or in the database, and the data
+  layer contains no logging calls (enforced by a test).
 
 ## Build and test commands
 
@@ -160,13 +219,11 @@ Requirements: JDK 21 and an Android SDK containing platform 37. Point `ANDROID_H
 set `sdk.dir` in `local.properties`.
 
 ```bash
-./gradlew :app:assembleDebug              # build the debug APK
-./gradlew :app:testDebugUnitTest          # run local unit tests
-./gradlew :app:lintDebug                  # run Android Lint
-./gradlew :app:assembleDebugAndroidTest   # compile the instrumented tests
+./gradlew clean :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
+./gradlew :app:connectedDebugAndroidTest   # needs a device or emulator
 ```
 
-Current local test suite: 49 tests, 0 failures.
+Current local test suite: **96 tests, 0 failures, 0 skipped** (all executed, not cached).
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -174,14 +231,25 @@ Current local test suite: 49 tests, 0 failures.
 | `RafiqDatabaseTest` | 13 | schema version, unique indices, CRUD, per-source progress, transaction rollback, provider identity |
 | `SettingsRepositoryTest` | 6 | defaults, persistence across DataStore recreation, unknown value fallback |
 | `BackupCryptoTest` | 6 | round trip, wrong passphrase, tampered data, fresh salt/nonce |
-| `BackupRoundTripTest` | 17 | full export/restore, wrong passphrase, corruption, truncation, confirmation, unsupported version, invalid payload, rollback, journal recovery, payload contents |
-| `BackupConfigurationTest` | 5 | auto backup disabled, rule coverage, requested permissions |
+| `BackupRoundTripTest` | 21 | full export/restore, corruption, confirmation, unsupported version, invalid payload, rollback, journal recovery, payload contents, KDF bounds and legacy compatibility |
+| `BackupRestorerFailureTest` | 8 | injected failures after the journal write, after the Room replace, after the settings write, during journal cleanup, during rollback, on cancellation, on concurrent restores, and journal-preserving recovery |
+| `EncryptedRestoreJournalTest` | 12 | persistence across journal recreation, no plaintext notes, tamper detection, key mismatch, failed write keeps the previous snapshot, cleanup |
+| `StartupRecoveryCoordinatorTest` | 8 | normal startup, automatic recovery, no data exposure while recovering, blocked states, retry, idempotence |
+| `BackupIntegrityTest` | 12 | duplicate ids/targets/keys, invalid time zones and dates, future timestamps, oversized payloads, no logging, no user content in messages |
+| `BackupKdfCostTest` | 2 | measured cost of the reviewed work factor, accepted range |
+| `BackupConfigurationTest` | 6 | auto backup disabled, exclusions for cloud/D2D/cross-platform/legacy, requested permissions |
 
-The Compose UI test and the on-device persistence test need a connected device or emulator:
+Instrumented tests (`RafiqAppTest`, `StartupGateTest`, `RafiqDatabaseInstrumentedTest`) are compiled
+by `assembleDebugAndroidTest` but not executed here: this environment has no device, no emulator and
+no KVM.
 
-```bash
-./gradlew :app:connectedDebugAndroidTest
-```
+### Measured key-derivation cost
+
+`PBKDF2-HMAC-SHA256` at 600 000 iterations plus AES-GCM took **251 ms** on the build machine's JVM
+(measured by `BackupKdfCostTest`). That is a server-class JVM, not a phone. No low-end API 26 device
+was available for this phase, so the work factor is justified against published guidance (OWASP
+recommends 600 000 for PBKDF2-HMAC-SHA256) rather than a device benchmark, and the header keeps the
+count explicit so it can be raised later without breaking old files.
 
 ## Provisional application ID
 
@@ -205,7 +273,14 @@ release or store submission.
 - No network layer, no connectivity detection and no synchronisation: the app performs no network
   calls at all today.
 - No notification, alarm or background scheduling code, and no permissions for them.
-- No dependency injection framework; `RafiqDatabaseProvider` and `SettingsDataStoreProvider` are
-  the only provisioning points.
-- Instrumented tests cannot run in this environment (no KVM/nested virtualisation); they are
-  compiled but not executed.
+- No dependency injection framework; `RafiqDatabaseProvider`, `SettingsDataStoreProvider` and
+  `RestoreJournalFactory` are the only provisioning points.
+- The Keystore-backed journal key cannot be exercised in a JVM unit test: tests use the real
+  AES-GCM cipher with an in-memory key, so the encryption, format and failure paths are covered but
+  the Keystore provisioning itself is only exercised on a device.
+- Startup recovery is re-evaluated on every activity creation (for example after a configuration
+  change). That is a cheap file-existence check, but it is not a persistent process-wide guard.
+- The SAF export/import wrapper is covered by byte-level tests but has not been exercised against a
+  real document provider.
+- OEM-specific device-transfer behaviour cannot be verified here; the exclusion rules are the
+  documented mechanism, and a manufacturer that ignores them is outside the app's control.

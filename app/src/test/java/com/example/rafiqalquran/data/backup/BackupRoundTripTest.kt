@@ -50,7 +50,7 @@ class BackupRoundTripTest {
     private lateinit var database: RafiqDatabase
     private lateinit var settings: DataStoreSettingsRepository
     private lateinit var journalDirectory: File
-    private lateinit var journal: RestoreJournal
+    private lateinit var journal: RestoreJournalStore
 
     @Before
     fun setUp() {
@@ -63,7 +63,7 @@ class BackupRoundTripTest {
         )
         settings = DataStoreSettingsRepository(dataStore)
         journalDirectory = File(context.filesDir, "journal-${UUID.randomUUID()}").apply { mkdirs() }
-        journal = RestoreJournal(journalDirectory)
+        journal = EncryptedRestoreJournal(journalDirectory, testJournalCipher())
     }
 
     @After
@@ -342,6 +342,65 @@ class BackupRoundTripTest {
         assertEquals("1:1", database.bookmarkDao().getAll().single().locationId)
     }
 
+    @Test
+    fun newExportsUseTheReviewedWorkFactor() = runBlocking {
+        seedUserData()
+
+        val backup = exporter().createBackup(password).successValue()
+        val header = BackupEnvelope.parse(backup).header
+
+        assertEquals(600_000, header.kdfIterations)
+        assertEquals(BackupFormat.KDF_ITERATIONS, header.kdfIterations)
+    }
+
+    @Test
+    fun backupsWrittenWithTheLegacyWorkFactorStillRestore() = runBlocking {
+        val payload = BackupPayload(
+            readingProgress = emptyList(),
+            bookmarks = listOf(sampleBookmark()),
+            favorites = emptyList(),
+            notes = emptyList(),
+            activities = emptyList(),
+            themeMode = ThemeMode.DARK,
+        )
+        val legacyBackup = craftBackup(
+            payload = payload,
+            iterations = BackupFormat.KDF_LEGACY_ITERATIONS,
+        )
+
+        val summary = restorer().restore(legacyBackup, password, confirmed = true).successValue()
+
+        assertEquals(1, summary.bookmarks)
+        assertEquals("2:255", database.bookmarkDao().getAll().single().locationId)
+    }
+
+    @Test
+    fun absurdWorkFactorsAreRejectedBeforeAnyKeyDerivation() = runBlocking {
+        seedUserData()
+        val crafted = craftBackup(
+            iterations = BackupFormat.KDF_MAX_ITERATIONS + 1,
+            encryptIterations = BackupFormat.KDF_MIN_ITERATIONS,
+        )
+
+        val startedAt = System.nanoTime()
+        val result = restorer().restore(crafted, password, confirmed = true)
+        val elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000
+
+        assertTrue(result.failure() is DataError.Unsupported)
+        assertTrue("rejection took ${elapsedMillis}ms", elapsedMillis < 2_000)
+        assertEquals(1, database.bookmarkDao().getAll().size)
+    }
+
+    @Test
+    fun workFactorsBelowTheFloorAreRejected() = runBlocking {
+        seedUserData()
+        val crafted = craftBackup(iterations = 1_000)
+
+        val result = restorer().restore(crafted, password, confirmed = true)
+
+        assertTrue(result.failure() is DataError.Unsupported)
+    }
+
     private fun exporter(repository: SettingsRepository = settings) = BackupExporter(
         database = database,
         settingsRepository = repository,
@@ -450,6 +509,8 @@ class BackupRoundTripTest {
     private fun craftBackup(
         formatVersion: Int = BackupFormat.FORMAT_VERSION,
         payload: BackupPayload = emptyPayload(),
+        iterations: Int = BackupFormat.KDF_MIN_ITERATIONS,
+        encryptIterations: Int = iterations,
     ): ByteArray {
         val plaintext = BackupJson.encode(payload).toByteArray(Charsets.UTF_8)
         val salt = BackupCrypto.randomBytes(BackupFormat.KDF_SALT_BYTES)
@@ -461,7 +522,7 @@ class BackupRoundTripTest {
             appVersionName = "1.0-test",
             appVersionCode = 1,
             kdfAlgorithm = BackupFormat.KDF_ALGORITHM,
-            kdfIterations = BackupFormat.KDF_MIN_ITERATIONS,
+            kdfIterations = iterations,
             salt = salt,
             cipherAlgorithm = BackupFormat.CIPHER_ALGORITHM,
             nonce = nonce,
@@ -472,7 +533,7 @@ class BackupRoundTripTest {
             password = password,
             salt = salt,
             nonce = nonce,
-            iterations = header.kdfIterations,
+            iterations = encryptIterations,
             associatedData = prefix,
         )
         return BackupEnvelope.assemble(prefix, ciphertext)

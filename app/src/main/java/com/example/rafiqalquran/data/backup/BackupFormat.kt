@@ -28,11 +28,28 @@ object BackupFormat {
     const val MAX_HEADER_BYTES = 16 * 1024
     const val MAX_BACKUP_BYTES = 64 * 1024 * 1024
 
-    /** PBKDF2-HMAC-SHA256. 210 000 iterations keeps an export under ~0.5 s on API 26+ hardware. */
+    /**
+     * PBKDF2-HMAC-SHA256 work factor for new backups.
+     *
+     * 600 000 iterations follows the current OWASP guidance for PBKDF2-HMAC-SHA256 with a 256-bit
+     * key, and costs roughly a third of a second on the hardware this project can measure. Older
+     * backups stay readable because the iteration count travels in the authenticated header; see
+     * [KDF_LEGACY_ITERATIONS].
+     */
     const val KDF_ALGORITHM = "PBKDF2WithHmacSHA256"
-    const val KDF_ITERATIONS = 210_000
+    const val KDF_ITERATIONS = 600_000
+
+    /** Work factor written by Phase 3 backups. Accepted on restore for compatibility. */
+    const val KDF_LEGACY_ITERATIONS = 210_000
+
+    /** Lower bound accepted on restore; anything below is rejected before any key derivation. */
     const val KDF_MIN_ITERATIONS = 100_000
-    const val KDF_MAX_ITERATIONS = 2_000_000
+
+    /**
+     * Upper bound accepted on restore. A file that asks for more work than this is rejected before
+     * deriving a key, so a crafted backup cannot pin a core for minutes.
+     */
+    const val KDF_MAX_ITERATIONS = 1_000_000
     const val KDF_SALT_BYTES = 16
     const val KEY_BITS = 256
 
@@ -40,7 +57,12 @@ object BackupFormat {
     const val GCM_TAG_BITS = 128
     const val GCM_NONCE_BYTES = 12
 
-    /** Minimum passphrase length enforced when creating a backup. */
+    /**
+     * Minimum passphrase length enforced when creating a backup.
+     *
+     * Eight characters is a floor, not a recommendation: the file is offline-attackable, so the UI
+     * should steer users towards a long passphrase or a generated one.
+     */
     const val MIN_PASSWORD_LENGTH = 8
 
     /** Tolerated clock skew when validating record timestamps against "now". */

@@ -243,7 +243,7 @@ internal object BackupJson {
         val themeMode = ThemeMode.entries.firstOrNull { it.name == preferences.optString(KEY_THEME_MODE) }
             ?: throw BackupException.InvalidContent("Unsupported theme mode in backup")
 
-        validateUniqueness(readingProgress, bookmarks, favorites, activities)
+        validateUniqueness(readingProgress, bookmarks, favorites, notes, activities)
 
         return BackupPayload(
             readingProgress = readingProgress,
@@ -275,6 +275,7 @@ internal object BackupJson {
         readingProgress: List<ReadingProgressEntity>,
         bookmarks: List<BookmarkEntity>,
         favorites: List<FavoriteEntity>,
+        notes: List<UserNoteEntity>,
         activities: List<ActivityCompletionEntity>,
     ) {
         readingProgress.map { it.id }.requireUnique("reading progress id")
@@ -285,6 +286,7 @@ internal object BackupJson {
         favorites.map { it.id }.requireUnique("favourite id")
         favorites.map { "${it.contentSourceId}|${it.targetType}|${it.targetId}" }
             .requireUnique("favourite target")
+        notes.map { it.id }.requireUnique("note id")
         activities.map { it.id }.requireUnique("activity id")
         activities.map { it.idempotencyKey }.requireUnique("activity idempotency key")
     }

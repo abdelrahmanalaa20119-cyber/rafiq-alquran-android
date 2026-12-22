@@ -64,6 +64,24 @@ class BackupConfigurationTest {
 
         assertEquals(9, counts["cloud-backup"])
         assertEquals(9, counts["device-transfer"])
+        assertEquals(9, counts["cross-platform-transfer"])
+    }
+
+    @Test
+    fun crossPlatformTransferIsDeclaredForIos() {
+        val parser = context.resources.getXml(R.xml.data_extraction_rules)
+        var platform: String? = null
+        parser.use { xml ->
+            while (xml.next() != XmlResourceParser.END_DOCUMENT) {
+                if (xml.eventType == XmlResourceParser.START_TAG &&
+                    xml.name == "cross-platform-transfer"
+                ) {
+                    platform = xml.getAttributeValue(null, "platform")
+                }
+            }
+        }
+
+        assertEquals("ios", platform)
     }
 
     @Test
@@ -81,7 +99,8 @@ class BackupConfigurationTest {
             while (xml.next() != XmlResourceParser.END_DOCUMENT) {
                 if (xml.eventType != XmlResourceParser.START_TAG) continue
                 when (xml.name) {
-                    "cloud-backup", "device-transfer", "full-backup-content" -> section = xml.name
+                    "cloud-backup", "device-transfer", "cross-platform-transfer",
+                    "full-backup-content" -> section = xml.name
                     "exclude" -> counts[section] = (counts[section] ?: 0) + 1
                 }
             }

@@ -29,6 +29,14 @@ sealed class DataError(message: String, cause: Throwable? = null) : Exception(me
 
     /** A destructive operation was rejected because the caller did not confirm it. */
     class ConfirmationRequired(reason: String) : DataError(reason)
+
+    /**
+     * The internal restore journal exists but cannot be read or decrypted.
+     *
+     * Startup must not continue on possibly inconsistent data, and the journal must be kept so the
+     * situation stays visible instead of being silently discarded.
+     */
+    class JournalUnreadable(reason: String, cause: Throwable? = null) : DataError(reason, cause)
 }
 
 internal inline fun <T> runDataCatching(block: () -> T): DataResult<T> =
