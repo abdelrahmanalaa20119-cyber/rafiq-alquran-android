@@ -4,13 +4,13 @@ Rafiq Al-Quran (رفيق القرآن) – A premium Islamic Android application
 
 ## Project status
 
-**Phase 3.1 — local data and offline foundation, hardened.**
+**Phase 4B — canonical Quran core data.**
 
-The repository contains the buildable application skeleton plus the local data layer: a Room
-database for user data, DataStore for preferences, repositories with explicit error types, an
-encrypted backup/restore path, and an encrypted restore journal that is finished automatically at
-startup. There are still no product features: no Quran content, no prayer times, no audio, no
-notifications and no screens beyond the placeholder and the startup gate.
+The repository contains the buildable application skeleton, the local data layer (Room for user
+data, DataStore for preferences, encrypted backup/restore, encrypted restore journal) and, since
+Phase 4B, the canonical Quran content: the Tanzil Uthmani text, the Tanzil structural metadata and
+the Amiri Quran font, served read-only from packaged assets. There is still no reader UI, no search,
+no tafsir, no audio, no prayer times and no notifications.
 
 ## Technology stack
 
@@ -63,15 +63,21 @@ Minimum supported Android version: **Android 8.0 (API 26)**.
 │       │   │   │   ├── backup/                # encrypted backup + encrypted restore journal
 │       │   │   │   ├── local/                 # Room database, entities, DAOs
 │       │   │   │   ├── preferences/           # DataStore settings
+│       │   │   │   ├── quran/                 # read-only canonical Quran content
 │       │   │   │   └── repository/            # repositories over DAOs and DataStore
 │       │   │   ├── startup/                   # startup recovery state machine
 │       │   │   └── ui/
 │       │   │       ├── startup/               # startup gate screens
 │       │   │       └── theme/
+│       │   ├── assets/
+│       │   │   ├── quran/                     # uthmani.xml, quran-data.xml, SOURCE.txt
+│       │   │   └── fonts/                     # AmiriQuran.ttf + its OFL licence
 │       │   └── res/
 │       │       └── xml/                       # backup / transfer exclusion rules
 │       ├── test/         # local unit tests (JUnit 4 + Robolectric)
 │       └── androidTest/  # Compose UI tests and on-device persistence test
+├── tools/
+│   └── mushaf/                                # reproducible Mushaf raster pipeline (output stays outside the repo)
 ├── gradle/
 │   ├── libs.versions.toml
 │   └── wrapper/
@@ -116,6 +122,67 @@ user data. Any future version bump must add an explicit `Migration` plus a migra
 `DataResult<T>`; failures are one of `DataError.Storage`, `Validation`, `Conflict`, `Crypto`,
 `Unsupported`, `ConfirmationRequired` or `JournalUnreadable`. Inputs are validated before they reach
 SQLite, so callers never need to interpret `SQLiteConstraintException`.
+
+## Quran content
+
+The canonical Quran is served read-only from packaged assets. It is never stored in the user
+database and has no write path: `QuranContentRepository` exposes only readers, and the lists it
+hands out are unmodifiable copies.
+
+### Sources
+
+| Asset | Source | Version | SHA-256 |
+| --- | --- | --- | --- |
+| `assets/quran/uthmani.xml` | [Tanzil Project](https://tanzil.net/download/) | Uthmani 1.1 | `8c5aeae20363a98f6963720d29fce040ca8b56a8e75f8b564c257fce7f6d0417` |
+| `assets/quran/quran-data.xml` | [Tanzil metadata](https://tanzil.net/docs/quran_metadata) | 1.0 | `8867c1d88191472adec9db694b3cd9f135b1a2ef580574d32cf888dcb22c5c7a` |
+| `assets/fonts/AmiriQuran.ttf` | [Amiri 1.003](https://github.com/aliftype/amiri) | 1.003 | `e2a47644762d16bdfb6d33e0d8db8c6ff30beae84150ef5a705316bbd829455c` |
+
+`assets/quran/SOURCE.txt` records the same information in-app, including the verbatim Tanzil
+copyright block and the Amiri OFL licence, which is why the attribution stays available at runtime
+without a licences screen.
+
+Tanzil requires attribution and a link to `tanzil.net`, keeps the copyright notice in verbatim
+copies, and forbids changing the text. The app therefore never normalises, trims, reorders or
+regenerates the text; `QuranTextIntegrityTest` compares every served verse against the raw bytes of
+the published file. Amiri is used unmodified under the SIL Open Font License 1.1 (not subset, not
+renamed).
+
+### Model
+
+- A verse is identified by `(surah, ayah)`. A global ordinal exists for performance but is derived
+  and never the identity.
+- Pages, juz, hizb quarters, manzils, rukus and sajdahs are derived from the published metadata;
+  no boundary is hardcoded. The loader rejects any metadata whose spans do not tile the corpus
+  exactly, so a lookup cannot point at a verse that does not exist.
+- The Basmala is display-only. Surah 1 has none of its own because 1:1 *is* the Basmala, surah 9 has
+  none at all, and every other surah gets the exact 1:1 text through `SurahOpening.Basmala`. It is
+  never inserted into an ayah, never numbered and never counted in the 6,236 verses.
+
+### Page numbers and the printed mushaf
+
+Page numbers follow Tanzil's 604-page mapping. It agrees with the King Fahd Complex 1441 Hafs
+edition on most pages but not all: rendering all 604 pages and counting the ayah medallions in the
+artwork gave 571 pages with the same verse count as Tanzil's mapping and 33 that differ, while the
+corpus total reconciled exactly (6,236 medallions detected, 6,236 verses). The differences are
+layout, not content: the edition breaks pages at different verses, for example its page 145 starts
+at 6:131 where Tanzil starts at 6:132, and its page 591 holds 86:1-87:10 where Tanzil holds
+86:1-87:15.
+
+So page *N* of this metadata is not page *N* of a page-image asset. A page-image reader needs a
+mapping that matches the exact printed edition; `tools/mushaf/validate_pages.py --report` measures
+where the two disagree.
+
+### Deliberately not bundled
+
+- **Mushaf page rasters.** The Complex permits free use of its vector artwork in computer programs
+  worldwide, but written confirmation for redistributing pre-rendered raster derivatives inside the
+  APK has not been obtained. `tools/mushaf/` contains the reproducible Poppler + cwebp pipeline and
+  a validator, and both write outside the repository.
+- **KFGQPC Hafs font.** Its embedded EULA grants free use, copying and distribution but does not
+  name APK embedding; it stays out until the Complex confirms in writing.
+- **Quran Foundation audio and Content Sync data.** Their terms forbid publishing raw API content in
+  a public repository, and offline audio has conditions (user-initiated downloads, private storage,
+  no re-export, attribution, sync at least every seven days) that belong to the audio phase.
 
 ## Startup recovery
 
@@ -284,8 +351,13 @@ release or store submission.
 
 ## Known limitations
 
-- No Quran text, mushaf pages, fonts or audio exist in the repository, and no content source or
-  licence has been selected. The data layer is deliberately content-agnostic.
+- No Quran reader UI, search, tafsir or audio exists yet. Quran text, metadata and one font are
+  packaged, but nothing renders them.
+- No mushaf page images are packaged: the raster-derivative permission is still open, so the reader
+  cannot show page images yet.
+- The page numbering comes from Tanzil and differs from the 1441 printed edition on a small number
+  of boundaries, so page-image alignment is unresolved.
+- The Amiri font is the only bundled Quran font; the KFGQPC Hafs font waits on written permission.
 - No network layer, no connectivity detection and no synchronisation: the app performs no network
   calls at all today.
 - No notification, alarm or background scheduling code, and no permissions for them.
