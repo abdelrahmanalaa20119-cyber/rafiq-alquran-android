@@ -2,16 +2,23 @@
 <!--
     Android 12+ data extraction rules.
 
-    Product policy is manual, user-controlled backup only, so every transport is excluded
-    explicitly instead of relying on android:allowBackup alone:
-      * cloud-backup          - Google Drive Auto Backup
-      * device-transfer       - direct device-to-device transfer
-      * cross-platform-transfer - export to other platforms (Android 16 QPR2+, platform="ios")
+    Product policy is manual, user-controlled backup only, so automatic transfer is excluded
+    explicitly instead of relying on android:allowBackup alone. The platform documentation notes
+    that for apps targeting Android 12+, android:allowBackup="false" disables cloud backup but does
+    not always disable device-to-device transfer, which is why the sections below exist.
 
-    The device_* domains cover the credential-encrypted storage that D2D and cross-platform
-    transfers use, while root/file/database/sharedpref/external cover the regular app storage.
-    Cross-platform transfer has no iOS app to match yet; the section is present so that enabling
-    one later cannot silently start shipping user data.
+      * cloud-backup    - Google Drive Auto Backup
+      * device-transfer - direct device-to-device transfer
+
+    The device_* domains cover the credential-encrypted storage that D2D transfer uses, while
+    root/file/database/sharedpref/external cover the regular app storage.
+
+    Cross-platform transfer (Android 16 QPR2+) is intentionally NOT configured: that section
+    requires <platform-specific-params bundleId teamId contentVersion> with a real iOS app's
+    identifiers, and this project has no iOS companion app. Fabricating identifiers to satisfy the
+    schema is not acceptable, so cross-platform transfer stays unsupported until a real iOS app and
+    its verified identifiers exist. Consequence: cross-platform transfer is not explicitly excluded
+    by this file - see README "Privacy and offline behaviour" for the precise statement.
 -->
 <data-extraction-rules>
     <cloud-backup>
@@ -36,15 +43,4 @@
         <exclude domain="device_database" path="." />
         <exclude domain="device_sharedpref" path="." />
     </device-transfer>
-    <cross-platform-transfer platform="ios">
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-        <exclude domain="database" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="external" path="." />
-        <exclude domain="device_root" path="." />
-        <exclude domain="device_file" path="." />
-        <exclude domain="device_database" path="." />
-        <exclude domain="device_sharedpref" path="." />
-    </cross-platform-transfer>
 </data-extraction-rules>

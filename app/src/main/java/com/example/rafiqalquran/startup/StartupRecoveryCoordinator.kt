@@ -6,6 +6,7 @@ import com.example.rafiqalquran.data.backup.PendingRecovery
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -43,8 +44,10 @@ class StartupRecoveryCoordinator(
 
             val pending = try {
                 recovery.hasPendingRecovery()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
             } catch (error: Exception) {
-                _state.value = StartupState.Blocked(StartupBlockReason.Unexpected)
+                _state.value = StartupState.Blocked(StartupBlockReason.Unexpected, error.message)
                 return
             }
 
@@ -54,7 +57,24 @@ class StartupRecoveryCoordinator(
             }
 
             _state.value = StartupState.Recovering
-            _state.value = when (val result = recovery.recoverIfNeeded()) {
+
+            val result = try {
+                recovery.recoverIfNeeded()
+            } catch (cancellation: CancellationException) {
+                // Cancellation is the caller giving up, not a recovery failure: let it propagate.
+                // The state stays Recovering, so no user data becomes readable.
+                throw cancellation
+            } catch (error: Exception) {
+                // A recovery that throws must never be treated as done. Fatal JVM errors are not
+                // caught here on purpose: they are not recoverable application states.
+                _state.value = StartupState.Blocked(
+                    reason = StartupBlockReason.RecoveryFailed,
+                    detail = error.message,
+                )
+                return
+            }
+
+            _state.value = when (result) {
                 is DataResult.Success -> StartupState.Ready
                 is DataResult.Failure -> StartupState.Blocked(
                     reason = result.error.toBlockReason(),

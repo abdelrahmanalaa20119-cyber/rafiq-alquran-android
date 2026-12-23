@@ -24,10 +24,15 @@ class EncryptedRestoreJournal(
     directory: File,
     private val cipher: JournalCipher,
     private val secureRandom: SecureRandom = SecureRandom(),
+    /**
+     * Test seam for the write lifecycle. Production always uses the platform [AtomicFile]; the
+     * override only lets a test fail a write after it has already started.
+     */
+    openJournalFile: (File) -> AtomicFile = { AtomicFile(it) },
 ) : RestoreJournalStore {
 
     private val baseFile = File(directory, FILE_NAME)
-    private val atomicFile = AtomicFile(baseFile)
+    private val atomicFile = openJournalFile(baseFile)
 
     override fun exists(): Boolean = baseFile.exists() || backupFile().exists()
 

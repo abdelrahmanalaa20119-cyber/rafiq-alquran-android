@@ -134,6 +134,9 @@ Guarantees:
 - A pending journal is detected on every start, before anything reads user data.
 - Recovery runs as `NonCancellable`, so a screen teardown cannot abandon it halfway.
 - A failed recovery blocks the app instead of continuing on possibly inconsistent data.
+- An unexpected exception thrown by recovery is caught, turned into `Blocked(RecoveryFailed)` and
+  never treated as success; fatal JVM errors are not caught, and `CancellationException` is
+  rethrown so cancellation is never converted into a recovery failure.
 - A blocked state is retryable; the next attempt, or the next launch, finishes the same journal.
 - The journal is never deleted on failure, and an unreadable journal is reported, never ignored.
 
@@ -153,7 +156,8 @@ magic "RFQJ" | format version (1) | nonce length (1) | nonce (12) | AES-GCM ciph
 - Location: `noBackupFilesDir/restore/`, which Android never backs up or transfers.
 - Writes go through `android.util.AtomicFile` (`startWrite` / `finishWrite` / `failWrite`): the
   previous journal stays intact until the new one is fully written and synced, so an interrupted
-  write cannot destroy the only recoverable copy.
+  write cannot destroy the only recoverable copy. This is verified by a test that fails the write
+  stream after eight bytes, inside the real `AtomicFile` lifecycle, and then reopens the journal.
 - Removal happens only after the restore has fully completed or been rolled back, and a failed
   removal is reported rather than swallowed (a surviving file would resurrect the snapshot).
 - An unreadable journal (`JournalContentException`) surfaces as `DataError.JournalUnreadable`, which
@@ -203,11 +207,18 @@ reports success while a journal is still pending, and concurrent restores are re
   `com.example.rafiqalquran.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, injected by `androidx.core`;
   there is no `INTERNET`, storage, notification, exact-alarm or boot permission.
 - `android:allowBackup="false"` disables Android Auto Backup.
-- `res/xml/data_extraction_rules.xml` (Android 12+) excludes every domain explicitly for all three
-  transports - `cloud-backup`, `device-transfer` and `cross-platform-transfer` (Android 16 QPR2+,
-  `platform="ios"`) - because `allowBackup` alone is not enough and OEM device-transfer behaviour
-  varies.
+- `res/xml/data_extraction_rules.xml` (Android 12+) excludes all nine domains for `cloud-backup`
+  and `device-transfer`. Both sections are required: the platform documentation states that for
+  apps targeting Android 12+, `allowBackup="false"` disables cloud backup but on some manufacturers'
+  devices does not disable device-to-device transfer.
 - `res/xml/backup_rules.xml` does the same for Android 8–11 (`full-backup-content`).
+- **Cross-platform transfer is not configured.** Android 16 QPR2+ has a
+  `<cross-platform-transfer platform="ios">` section, but it requires
+  `<platform-specific-params bundleId teamId contentVersion>` with a real iOS app's identifiers.
+  This project has no iOS companion app and no verified identifiers, and inventing them to satisfy
+  the schema is not acceptable. The section is therefore absent, which means cross-platform transfer
+  is **not explicitly excluded** by this file; it stays unsupported until a real iOS app exists. That
+  is recorded as a limitation below rather than described as a configured exclusion.
 - Nothing is written outside the app's private storage except a backup file the user explicitly
   saves through the system picker.
 - No secrets, API keys or credentials are stored in the repository or in the database, and the data
@@ -223,7 +234,7 @@ set `sdk.dir` in `local.properties`.
 ./gradlew :app:connectedDebugAndroidTest   # needs a device or emulator
 ```
 
-Current local test suite: **96 tests, 0 failures, 0 skipped** (all executed, not cached).
+Current local test suite: **103 tests, 0 failures, 0 skipped** (all executed, not cached).
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -233,11 +244,11 @@ Current local test suite: **96 tests, 0 failures, 0 skipped** (all executed, not
 | `BackupCryptoTest` | 6 | round trip, wrong passphrase, tampered data, fresh salt/nonce |
 | `BackupRoundTripTest` | 21 | full export/restore, corruption, confirmation, unsupported version, invalid payload, rollback, journal recovery, payload contents, KDF bounds and legacy compatibility |
 | `BackupRestorerFailureTest` | 8 | injected failures after the journal write, after the Room replace, after the settings write, during journal cleanup, during rollback, on cancellation, on concurrent restores, and journal-preserving recovery |
-| `EncryptedRestoreJournalTest` | 12 | persistence across journal recreation, no plaintext notes, tamper detection, key mismatch, failed write keeps the previous snapshot, cleanup |
-| `StartupRecoveryCoordinatorTest` | 8 | normal startup, automatic recovery, no data exposure while recovering, blocked states, retry, idempotence |
+| `EncryptedRestoreJournalTest` | 14 | persistence across journal recreation, no plaintext notes, tamper detection, key mismatch, an interrupted `AtomicFile` write keeping the previous snapshot, write after a failed write, cleanup |
+| `StartupRecoveryCoordinatorTest` | 12 | normal startup, automatic recovery, no data exposure while recovering, blocked states, retry, idempotence, unexpected recovery exceptions, cancellation propagation |
 | `BackupIntegrityTest` | 12 | duplicate ids/targets/keys, invalid time zones and dates, future timestamps, oversized payloads, no logging, no user content in messages |
 | `BackupKdfCostTest` | 2 | measured cost of the reviewed work factor, accepted range |
-| `BackupConfigurationTest` | 6 | auto backup disabled, exclusions for cloud/D2D/cross-platform/legacy, requested permissions |
+| `BackupConfigurationTest` | 7 | auto backup disabled, cloud/D2D/legacy exclusions, no incomplete cross-platform section, rule files parse, requested permissions |
 
 Instrumented tests (`RafiqAppTest`, `StartupGateTest`, `RafiqDatabaseInstrumentedTest`) are compiled
 by `assembleDebugAndroidTest` but not executed here: this environment has no device, no emulator and
@@ -284,3 +295,6 @@ release or store submission.
   real document provider.
 - OEM-specific device-transfer behaviour cannot be verified here; the exclusion rules are the
   documented mechanism, and a manufacturer that ignores them is outside the app's control.
+- Cross-platform transfer (Android 16 QPR2+) is not excluded, because excluding it requires a real
+  iOS app identity. There is no iOS counterpart to transfer to today; when one exists, the section
+  must be added with verified `bundleId`, `teamId` and `contentVersion` values before shipping.

@@ -1,11 +1,14 @@
 package com.example.rafiqalquran.data.backup
 
 import android.content.Context
+import android.util.AtomicFile
 import androidx.test.core.app.ApplicationProvider
 import com.example.rafiqalquran.data.local.entity.BookmarkEntity
 import com.example.rafiqalquran.data.local.entity.UserNoteEntity
 import com.example.rafiqalquran.data.preferences.ThemeMode
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 import javax.crypto.SecretKey
 import org.junit.After
@@ -159,6 +162,48 @@ class EncryptedRestoreJournalTest {
     }
 
     @Test
+    fun interruptedAtomicWriteKeepsThePreviousSnapshot() {
+        val original = snapshot(noteBody = "النسخة الأصلية")
+        journal().save(original)
+
+        val interrupted = EncryptedRestoreJournal(
+            directory = directory,
+            cipher = testJournalCipher(key),
+            openJournalFile = { file -> FailingWriteAtomicFile(file, failAfterBytes = 8) },
+        )
+
+        assertThrows(IOException::class.java) {
+            interrupted.save(snapshot(noteBody = "نسخة جديدة"))
+        }
+
+        val reopened = journal()
+        assertTrue("the journal must still exist after a failed write", reopened.exists())
+        assertEquals(original, reopened.read(clock))
+        assertTrue(
+            "the partial file must be removed by the AtomicFile failure cleanup",
+            directory.listFiles().orEmpty().none { it.name.endsWith(".new") },
+        )
+    }
+
+    @Test
+    fun journalAcceptsANewSnapshotAfterAnInterruptedWrite() {
+        journal().save(snapshot(noteBody = "النسخة الأصلية"))
+        val interrupted = EncryptedRestoreJournal(
+            directory = directory,
+            cipher = testJournalCipher(key),
+            openJournalFile = { file -> FailingWriteAtomicFile(file, failAfterBytes = 8) },
+        )
+        assertThrows(IOException::class.java) {
+            interrupted.save(snapshot(noteBody = "نسخة جديدة"))
+        }
+
+        val replacement = snapshot(noteBody = "نسخة ثالثة")
+        journal().save(replacement)
+
+        assertEquals(replacement, journal().read(clock))
+    }
+
+    @Test
     fun missingJournalReadsAsNull() {
         assertFalse(journal().exists())
         assertNull(journal().read(clock))
@@ -223,4 +268,40 @@ class EncryptedRestoreJournalTest {
         ),
         capturedAtEpochMillis = clock,
     )
+
+    /**
+     * Returns a real [AtomicFile] whose write stream fails after [failAfterBytes], so the failure
+     * happens inside the AtomicFile write lifecycle rather than before it starts.
+     */
+    private class FailingWriteAtomicFile(
+        baseFile: File,
+        private val failAfterBytes: Int,
+    ) : AtomicFile(baseFile) {
+
+        override fun startWrite(): FileOutputStream =
+            FailingAfterBytesStream(super.startWrite(), failAfterBytes)
+    }
+
+    private class FailingAfterBytesStream(
+        private val delegate: FileOutputStream,
+        private val failAfterBytes: Int,
+    ) : FileOutputStream(delegate.fd) {
+
+        private var written = 0
+
+        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+        // FileOutputStream writes a single-argument array natively, so it must be routed explicitly
+        // through the counting path; otherwise the injection would silently do nothing.
+        override fun write(b: ByteArray) = write(b, 0, b.size)
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            val remaining = failAfterBytes - written
+            if (remaining <= 0) throw IOException("simulated disk failure")
+            val allowed = minOf(remaining, len)
+            delegate.write(b, off, allowed)
+            written += allowed
+            if (allowed < len) throw IOException("simulated disk failure after $written bytes")
+        }
+    }
 }

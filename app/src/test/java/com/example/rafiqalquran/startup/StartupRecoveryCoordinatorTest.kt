@@ -12,6 +12,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -105,6 +106,85 @@ class StartupRecoveryCoordinatorTest {
     }
 
     @Test
+    fun unexpectedRecoveryExceptionBlocksInsteadOfBecomingReady() = runBlocking {
+        val recovery = FakeRecovery(
+            pending = true,
+            throwOnRecover = IllegalStateException("unexpected recovery failure"),
+        )
+        val coordinator = StartupRecoveryCoordinator(recovery)
+
+        coordinator.start()
+
+        val blocked = coordinator.state.value as StartupState.Blocked
+        assertEquals(StartupBlockReason.RecoveryFailed, blocked.reason)
+        assertEquals("unexpected recovery failure", blocked.detail)
+        assertFalse(coordinator.dataAccessAllowed)
+        assertNotEquals(StartupState.Ready, coordinator.state.value)
+    }
+
+    @Test
+    fun retrySucceedsAfterAnUnexpectedExceptionIsResolved() = runBlocking {
+        val recovery = FakeRecovery(
+            pending = true,
+            throwOnRecover = IllegalStateException("transient failure"),
+        )
+        val coordinator = StartupRecoveryCoordinator(recovery)
+
+        coordinator.start()
+        assertTrue(coordinator.state.value is StartupState.Blocked)
+
+        recovery.throwOnRecover = null
+        recovery.result = DataResult.Success(true)
+        coordinator.start()
+
+        assertEquals(StartupState.Ready, coordinator.state.value)
+        assertTrue(coordinator.dataAccessAllowed)
+        assertEquals(2, recovery.recoverCalls)
+    }
+
+    @Test
+    fun cancellationIsPropagatedAndNeverExposesData() = runBlocking {
+        val recovery = FakeRecovery(pending = true, blockRecovery = true)
+        val coordinator = StartupRecoveryCoordinator(recovery)
+
+        val job = launch(Dispatchers.Default) { coordinator.start() }
+        withTimeout(5_000) {
+            while (coordinator.state.value != StartupState.Recovering) yield()
+        }
+
+        job.cancel()
+        job.join()
+
+        assertTrue("cancellation must not be swallowed", job.isCancelled)
+        assertEquals(
+            "a cancelled start must not advance the state",
+            StartupState.Recovering,
+            coordinator.state.value,
+        )
+        assertFalse(coordinator.dataAccessAllowed)
+        assertNotEquals(StartupState.Ready, coordinator.state.value)
+    }
+
+    @Test
+    fun aCancelledStartDoesNotPoisonTheNextAttempt() = runBlocking {
+        val recovery = FakeRecovery(pending = true, blockRecovery = true)
+        val coordinator = StartupRecoveryCoordinator(recovery)
+
+        val job = launch(Dispatchers.Default) { coordinator.start() }
+        withTimeout(5_000) {
+            while (coordinator.state.value != StartupState.Recovering) yield()
+        }
+        job.cancel()
+        job.join()
+
+        recovery.finishRecovery()
+        coordinator.start()
+
+        assertEquals(StartupState.Ready, coordinator.state.value)
+        assertTrue(coordinator.dataAccessAllowed)
+    }
+
+    @Test
     fun failedPendingCheckBlocksStartup() = runBlocking {
         val recovery = FakeRecovery(pending = true, checkError = IOException("storage gone"))
         val coordinator = StartupRecoveryCoordinator(recovery)
@@ -140,6 +220,7 @@ class StartupRecoveryCoordinatorTest {
         var pending: Boolean = false,
         var result: DataResult<Boolean> = DataResult.Success(true),
         var checkError: Exception? = null,
+        var throwOnRecover: Exception? = null,
         private val blockRecovery: Boolean = false,
     ) : PendingRecovery {
 
@@ -154,6 +235,7 @@ class StartupRecoveryCoordinatorTest {
         override suspend fun recoverIfNeeded(): DataResult<Boolean> {
             recoverCalls += 1
             if (blockRecovery) gate.await()
+            throwOnRecover?.let { throw it }
             return result
         }
 

@@ -59,29 +59,44 @@ class BackupConfigurationTest {
     }
 
     @Test
-    fun dataExtractionRulesExcludeEveryDomainFromBothTransfers() {
+    fun dataExtractionRulesExcludeEveryDomainFromCloudBackupAndDeviceTransfer() {
         val counts = countExcludes(R.xml.data_extraction_rules)
 
         assertEquals(9, counts["cloud-backup"])
         assertEquals(9, counts["device-transfer"])
-        assertEquals(9, counts["cross-platform-transfer"])
     }
 
     @Test
-    fun crossPlatformTransferIsDeclaredForIos() {
+    fun crossPlatformTransferIsNotConfigured() {
+        // The section requires a real iOS bundleId/teamId/contentVersion; with no iOS companion app
+        // there is nothing legitimate to put there, so it must stay absent rather than incomplete.
+        val elements = elementNames(R.xml.data_extraction_rules)
+
+        assertFalse(
+            "cross-platform-transfer must not be declared without verified iOS identifiers",
+            elements.contains("cross-platform-transfer"),
+        )
+        assertFalse(elements.contains("platform-specific-params"))
+    }
+
+    @Test
+    fun dataExtractionRulesParseAsACompleteDocument() {
         val parser = context.resources.getXml(R.xml.data_extraction_rules)
-        var platform: String? = null
+        var rootElement: String? = null
+        var sections = 0
         parser.use { xml ->
             while (xml.next() != XmlResourceParser.END_DOCUMENT) {
-                if (xml.eventType == XmlResourceParser.START_TAG &&
-                    xml.name == "cross-platform-transfer"
-                ) {
-                    platform = xml.getAttributeValue(null, "platform")
+                if (xml.eventType == XmlResourceParser.START_TAG) {
+                    when {
+                        rootElement == null -> rootElement = xml.name
+                        xml.name == "cloud-backup" || xml.name == "device-transfer" -> sections += 1
+                    }
                 }
             }
         }
 
-        assertEquals("ios", platform)
+        assertEquals("data-extraction-rules", rootElement)
+        assertEquals(2, sections)
     }
 
     @Test
@@ -89,6 +104,17 @@ class BackupConfigurationTest {
         val counts = countExcludes(R.xml.backup_rules)
 
         assertEquals(9, counts["full-backup-content"])
+    }
+
+    private fun elementNames(resourceId: Int): Set<String> {
+        val names = mutableSetOf<String>()
+        val parser: XmlResourceParser = context.resources.getXml(resourceId)
+        parser.use { xml ->
+            while (xml.next() != XmlResourceParser.END_DOCUMENT) {
+                if (xml.eventType == XmlResourceParser.START_TAG) names += xml.name
+            }
+        }
+        return names
     }
 
     private fun countExcludes(resourceId: Int): Map<String, Int> {
@@ -99,8 +125,7 @@ class BackupConfigurationTest {
             while (xml.next() != XmlResourceParser.END_DOCUMENT) {
                 if (xml.eventType != XmlResourceParser.START_TAG) continue
                 when (xml.name) {
-                    "cloud-backup", "device-transfer", "cross-platform-transfer",
-                    "full-backup-content" -> section = xml.name
+                    "cloud-backup", "device-transfer", "full-backup-content" -> section = xml.name
                     "exclude" -> counts[section] = (counts[section] ?: 0) + 1
                 }
             }
