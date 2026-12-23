@@ -128,6 +128,10 @@ class BackupRestorer(
 
                 try {
                     replaceAll(snapshot.payload)
+                } catch (cancellation: CancellationException) {
+                    // Recovery itself runs NonCancellable, so this can only come from a collaborator
+                    // cancelling its own work. Report it as cancellation, not as a storage failure.
+                    throw cancellation
                 } catch (error: Exception) {
                     // The journal stays: the next start retries instead of continuing on mixed data.
                     return@withContext DataResult.Failure(DataError.Storage(error))
@@ -171,6 +175,11 @@ class BackupRestorer(
 
         val snapshot = try {
             captureSnapshot()
+        } catch (cancellation: CancellationException) {
+            // Capturing the snapshot is suspendable, so a cancelled restore must reach the caller as
+            // cancellation instead of being reported as a storage failure. Nothing has been written
+            // yet: no journal exists and no user data has been touched, so there is nothing to undo.
+            throw cancellation
         } catch (error: Exception) {
             return DataResult.Failure(DataError.Storage(error))
         }
@@ -207,6 +216,8 @@ class BackupRestorer(
      */
     private suspend fun rollback(snapshot: RestoreSnapshot): Boolean =
         withContext(NonCancellable) {
+            // Deliberately broad: this runs under NonCancellable, and any interruption here means
+            // the data is not known to be back to the snapshot, so the journal must be kept.
             val restored = try {
                 replaceAll(snapshot.payload)
                 true

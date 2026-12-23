@@ -201,6 +201,11 @@ If the rollback itself fails, the journal is kept and the next start completes i
 reports success while a journal is still pending, and concurrent restores are rejected with
 `DataError.Conflict` instead of interleaving.
 
+Cancellation is never converted into a storage failure: cancelling during snapshot capture
+propagates to the caller with no journal created and no data modified, and a collaborator that
+cancels its own work (for example its own timeout) surfaces as cancellation rather than as
+`DataError.Storage`.
+
 ## Privacy and offline behaviour
 
 - The app requests no sensitive permissions. The only entry in the merged manifest is
@@ -234,7 +239,7 @@ set `sdk.dir` in `local.properties`.
 ./gradlew :app:connectedDebugAndroidTest   # needs a device or emulator
 ```
 
-Current local test suite: **103 tests, 0 failures, 0 skipped** (all executed, not cached).
+Current local test suite: **107 tests, 0 failures, 0 skipped** (all executed, not cached).
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -243,7 +248,7 @@ Current local test suite: **103 tests, 0 failures, 0 skipped** (all executed, no
 | `SettingsRepositoryTest` | 6 | defaults, persistence across DataStore recreation, unknown value fallback |
 | `BackupCryptoTest` | 6 | round trip, wrong passphrase, tampered data, fresh salt/nonce |
 | `BackupRoundTripTest` | 21 | full export/restore, corruption, confirmation, unsupported version, invalid payload, rollback, journal recovery, payload contents, KDF bounds and legacy compatibility |
-| `BackupRestorerFailureTest` | 8 | injected failures after the journal write, after the Room replace, after the settings write, during journal cleanup, during rollback, on cancellation, on concurrent restores, and journal-preserving recovery |
+| `BackupRestorerFailureTest` | 12 | injected failures after the journal write, after the Room replace, after the settings write, during journal cleanup, during rollback, on cancellation during the replace, on cancellation during snapshot capture, on cancellation from a collaborator, on concurrent restores, and journal-preserving recovery |
 | `EncryptedRestoreJournalTest` | 14 | persistence across journal recreation, no plaintext notes, tamper detection, key mismatch, an interrupted `AtomicFile` write keeping the previous snapshot, write after a failed write, cleanup |
 | `StartupRecoveryCoordinatorTest` | 12 | normal startup, automatic recovery, no data exposure while recovering, blocked states, retry, idempotence, unexpected recovery exceptions, cancellation propagation |
 | `BackupIntegrityTest` | 12 | duplicate ids/targets/keys, invalid time zones and dates, future timestamps, oversized payloads, no logging, no user content in messages |
