@@ -4,11 +4,13 @@ Rafiq Al-Quran (رفيق القرآن) – A premium Islamic Android application
 
 ## Project status
 
-**Phase 2 — Android foundation only.**
+**Phase 3.1 — local data and offline foundation, hardened.**
 
-The repository currently contains the buildable skeleton of the application. No product
-features are implemented yet: there is no Quran content, no prayer times, no audio, no
-local storage layer and no notifications. Those belong to later phases.
+The repository contains the buildable application skeleton plus the local data layer: a Room
+database for user data, DataStore for preferences, repositories with explicit error types, an
+encrypted backup/restore path, and an encrypted restore journal that is finished automatically at
+startup. There are still no product features: no Quran content, no prayer times, no audio, no
+notifications and no screens beyond the placeholder and the startup gate.
 
 ## Technology stack
 
@@ -18,11 +20,19 @@ local storage layer and no notifications. Those belong to later phases.
 | UI | Jetpack Compose (BOM 2026.12.00) with Material 3 |
 | Build | Gradle 9.6.0 (Kotlin DSL) with Android Gradle Plugin 9.5.3 |
 | Versions | Gradle Version Catalog in `gradle/libs.versions.toml` |
-| Java toolchain | Java 17 |
+| Java toolchain | Java 17 bytecode |
+| Local database | Room 2.8.5 with KSP 2.3.16 |
+| Preferences | DataStore Preferences 1.3.0 |
 | Modules | Single application module `:app` |
 
 Kotlin is compiled through AGP's built-in Kotlin support, so the
 `org.jetbrains.kotlin.android` plugin is intentionally not applied.
+
+### Gradle JVM versus app bytecode
+
+App bytecode targets Java 17 (`compileOptions` and Kotlin `jvmTarget`). Local unit tests run under
+Robolectric 4.18.1, whose Android 37 sandbox requires a **Java 21** JVM, so run Gradle with JDK 21.
+Both requirements are independent: JDK 21 executes the build, the produced classes stay at Java 17.
 
 ## SDK levels
 
@@ -41,19 +51,27 @@ Minimum supported Android version: **Android 8.0 (API 26)**.
 ├── app/
 │   ├── build.gradle.kts
 │   ├── proguard-rules.pro
+│   ├── schemas/                       # exported Room schema JSON (version controlled)
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
 │       │   ├── java/com/example/rafiqalquran/
-│       │   │   ├── MainActivity.kt
-│       │   │   ├── RafiqApp.kt
-│       │   │   └── ui/theme/
-│       │   │       ├── Color.kt
-│       │   │       ├── Theme.kt
-│       │   │       └── Type.kt
+│       │   │   ├── MainActivity.kt            # builds the startup coordinator before any UI
+│       │   │   ├── RafiqApp.kt                # root, gated by startup recovery
+│       │   │   ├── data/
+│       │   │   │   ├── DataResult.kt          # DataResult + DataError taxonomy
+│       │   │   │   ├── backup/                # encrypted backup + encrypted restore journal
+│       │   │   │   ├── local/                 # Room database, entities, DAOs
+│       │   │   │   ├── preferences/           # DataStore settings
+│       │   │   │   └── repository/            # repositories over DAOs and DataStore
+│       │   │   ├── startup/                   # startup recovery state machine
+│       │   │   └── ui/
+│       │   │       ├── startup/               # startup gate screens
+│       │   │       └── theme/
 │       │   └── res/
-│       ├── test/         # local unit tests
-│       └── androidTest/  # Compose UI tests
+│       │       └── xml/                       # backup / transfer exclusion rules
+│       ├── test/         # local unit tests (JUnit 4 + Robolectric)
+│       └── androidTest/  # Compose UI tests and on-device persistence test
 ├── gradle/
 │   ├── libs.versions.toml
 │   └── wrapper/
@@ -62,23 +80,192 @@ Minimum supported Android version: **Android 8.0 (API 26)**.
 └── gradle.properties
 ```
 
+## Local data layer
+
+### What is stored
+
+| Table | Purpose | Uniqueness |
+| --- | --- | --- |
+| `reading_progress` | Current position per content source | one row per `content_source_id` |
+| `bookmarks` | User bookmarks | unique `(content_source_id, location_type, location_id)` |
+| `favorites` | User favourites | unique `(content_source_id, target_type, target_id)` |
+| `user_notes` | User notes | several notes per target are allowed |
+| `activity_completion` | Activities the user explicitly completed | unique `idempotency_key` |
+
+`reading_progress`, `bookmarks`, `favorites` and `user_notes` store opaque strings for content
+sources and locations. No Quran edition, surah, ayah or page numbering is encoded in the schema, so
+the data layer works before any content source exists and cannot silently assume one.
+
+`activity_completion` is append-only evidence. It records the real completion instant
+(`completed_at_utc_millis`), the local calendar date and the time zone, and nothing derives streaks,
+rewards or merit values from it. Opening the app is not recorded; only explicit activities are.
+
+Settings live in DataStore (`rafiq_settings`, key `theme_mode`). Only non-relational preferences go
+there; user content stays in Room.
+
+### Schema versioning
+
+The database is at schema version 1, which is the initial schema, so no migration ships yet. The
+schema is exported to `app/schemas/` and is version controlled. `Room.databaseBuilder` is used
+without `fallbackToDestructiveMigration`, so a missing migration fails loudly instead of deleting
+user data. Any future version bump must add an explicit `Migration` plus a migration test.
+
+### Repositories
+
+`data/repository` wraps the DAOs and DataStore behind interfaces. Operations return
+`DataResult<T>`; failures are one of `DataError.Storage`, `Validation`, `Conflict`, `Crypto`,
+`Unsupported`, `ConfirmationRequired` or `JournalUnreadable`. Inputs are validated before they reach
+SQLite, so callers never need to interpret `SQLiteConstraintException`.
+
+## Startup recovery
+
+`MainActivity` builds a `StartupRecoveryCoordinator` before it composes any screen, and
+`RafiqStartupGate` renders the feature surface only in `StartupState.Ready`:
+
+| State | What the user sees |
+| --- | --- |
+| `Checking` | "جارٍ التحقق من سلامة بياناتك…" - no user data read |
+| `Recovering` | "جارٍ إكمال استعادة سابقة لبياناتك…" - no user data read |
+| `Ready` | the application surface |
+| `Blocked` | an explicit error and a retry button; the journal is preserved |
+
+Guarantees:
+
+- A pending journal is detected on every start, before anything reads user data.
+- Recovery runs as `NonCancellable`, so a screen teardown cannot abandon it halfway.
+- A failed recovery blocks the app instead of continuing on possibly inconsistent data.
+- An unexpected exception thrown by recovery is caught, turned into `Blocked(RecoveryFailed)` and
+  never treated as success; fatal JVM errors are not caught, and `CancellationException` is
+  rethrown so cancellation is never converted into a recovery failure.
+- A blocked state is retryable; the next attempt, or the next launch, finishes the same journal.
+- The journal is never deleted on failure, and an unreadable journal is reported, never ignored.
+
+## Restore journal
+
+The journal is the pre-restore snapshot that makes a restore reversible. It holds user notes and
+other personal data, so it is encrypted and written atomically.
+
+```text
+magic "RFQJ" | format version (1) | nonce length (1) | nonce (12) | AES-GCM ciphertext
+```
+
+- Key: AES-256 in the **Android Keystore** (alias `rafiq_restore_journal_v1`), created on first use,
+  never exported, not tied to user authentication so recovery can finish before the user unlocks.
+- Nonce: fresh random 12 bytes for every write; the header is authenticated as additional data, so
+  editing the format metadata invalidates the file.
+- Location: `noBackupFilesDir/restore/`, which Android never backs up or transfers.
+- Writes go through `android.util.AtomicFile` (`startWrite` / `finishWrite` / `failWrite`): the
+  previous journal stays intact until the new one is fully written and synced, so an interrupted
+  write cannot destroy the only recoverable copy. This is verified by a test that fails the write
+  stream after eight bytes, inside the real `AtomicFile` lifecycle, and then reopens the journal.
+- Removal happens only after the restore has fully completed or been rolled back, and a failed
+  removal is reported rather than swallowed (a surviving file would resurrect the snapshot).
+- An unreadable journal (`JournalContentException`) surfaces as `DataError.JournalUnreadable`, which
+  blocks startup with a distinct message instead of being treated as "no journal".
+
+## Backup and restore
+
+Backups are created and restored only on explicit user action. The format is unchanged from Phase 3:
+
+```text
+magic "RFQB" | envelope version | header length | header JSON | AES-GCM ciphertext
+```
+
+- Key derivation: PBKDF2-HMAC-SHA256, **600 000 iterations** for new backups, 256-bit key, random
+  16-byte salt.
+- Encryption: AES-GCM with a fresh random 12-byte nonce and a 128-bit tag; the header is
+  authenticated as additional data.
+- Restore reads the iteration count from the authenticated header, so backups written with the
+  Phase 3 work factor (210 000) keep restoring. Values outside 100 000–1 000 000 are rejected
+  **before** any key derivation, so a crafted file cannot pin a CPU.
+- Only user data and supported settings are exported: no Quran text, images, fonts, audio, cache
+  files, device paths or credentials.
+- There is no password recovery. A forgotten passphrase means the backup cannot be opened.
+- Passphrase policy: at least 8 characters are enforced when creating a backup. That is a floor,
+  not a recommendation - the file is offline-attackable, so the UI should steer users towards a long
+  or generated passphrase.
+- Temporary passphrase copies and the `PBEKeySpec` are cleared after use. Derived key material is
+  held by the JCE provider and cannot be reliably zeroed from Kotlin, and nothing is ever logged.
+
+### Restore order and rollback policy
+
+1. Read and validate the whole file (format, KDF bounds, structure, duplicates, dates, size).
+2. Require explicit confirmation.
+3. Snapshot current Room data and settings into the encrypted journal.
+4. Replace Room data in one transaction.
+5. Write DataStore settings.
+6. Remove the journal.
+
+Any exception or cancellation after step 3 rolls back from the snapshot inside `NonCancellable`.
+If the rollback itself fails, the journal is kept and the next start completes it. A restore never
+reports success while a journal is still pending, and concurrent restores are rejected with
+`DataError.Conflict` instead of interleaving.
+
+Cancellation is never converted into a storage failure: cancelling during snapshot capture
+propagates to the caller with no journal created and no data modified, and a collaborator that
+cancels its own work (for example its own timeout) surfaces as cancellation rather than as
+`DataError.Storage`.
+
+## Privacy and offline behaviour
+
+- The app requests no sensitive permissions. The only entry in the merged manifest is
+  `com.example.rafiqalquran.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, injected by `androidx.core`;
+  there is no `INTERNET`, storage, notification, exact-alarm or boot permission.
+- `android:allowBackup="false"` disables Android Auto Backup.
+- `res/xml/data_extraction_rules.xml` (Android 12+) excludes all nine domains for `cloud-backup`
+  and `device-transfer`. Both sections are required: the platform documentation states that for
+  apps targeting Android 12+, `allowBackup="false"` disables cloud backup but on some manufacturers'
+  devices does not disable device-to-device transfer.
+- `res/xml/backup_rules.xml` does the same for Android 8–11 (`full-backup-content`).
+- **Cross-platform transfer is not configured.** Android 16 QPR2+ has a
+  `<cross-platform-transfer platform="ios">` section, but it requires
+  `<platform-specific-params bundleId teamId contentVersion>` with a real iOS app's identifiers.
+  This project has no iOS companion app and no verified identifiers, and inventing them to satisfy
+  the schema is not acceptable. The section is therefore absent, which means cross-platform transfer
+  is **not explicitly excluded** by this file; it stays unsupported until a real iOS app exists. That
+  is recorded as a limitation below rather than described as a configured exclusion.
+- Nothing is written outside the app's private storage except a backup file the user explicitly
+  saves through the system picker.
+- No secrets, API keys or credentials are stored in the repository or in the database, and the data
+  layer contains no logging calls (enforced by a test).
+
 ## Build and test commands
 
-Requirements: JDK 17 and an Android SDK containing platform 37. Point `ANDROID_HOME`
-at the SDK, or set `sdk.dir` in `local.properties`.
+Requirements: JDK 21 and an Android SDK containing platform 37. Point `ANDROID_HOME` at the SDK, or
+set `sdk.dir` in `local.properties`.
 
 ```bash
-./gradlew :app:assembleDebug              # build the debug APK
-./gradlew :app:testDebugUnitTest          # run local unit tests
-./gradlew :app:lintDebug                  # run Android Lint
-./gradlew :app:assembleDebugAndroidTest   # compile the Compose UI tests
+./gradlew clean :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
+./gradlew :app:connectedDebugAndroidTest   # needs a device or emulator
 ```
 
-The Compose UI test under `app/src/androidTest` needs a connected device or emulator:
+Current local test suite: **107 tests, 0 failures, 0 skipped** (all executed, not cached).
 
-```bash
-./gradlew :app:connectedDebugAndroidTest
-```
+| Suite | Tests | Covers |
+| --- | --- | --- |
+| `AppResourcesTest` | 2 | app name and resource sanity |
+| `RafiqDatabaseTest` | 13 | schema version, unique indices, CRUD, per-source progress, transaction rollback, provider identity |
+| `SettingsRepositoryTest` | 6 | defaults, persistence across DataStore recreation, unknown value fallback |
+| `BackupCryptoTest` | 6 | round trip, wrong passphrase, tampered data, fresh salt/nonce |
+| `BackupRoundTripTest` | 21 | full export/restore, corruption, confirmation, unsupported version, invalid payload, rollback, journal recovery, payload contents, KDF bounds and legacy compatibility |
+| `BackupRestorerFailureTest` | 12 | injected failures after the journal write, after the Room replace, after the settings write, during journal cleanup, during rollback, on cancellation during the replace, on cancellation during snapshot capture, on cancellation from a collaborator, on concurrent restores, and journal-preserving recovery |
+| `EncryptedRestoreJournalTest` | 14 | persistence across journal recreation, no plaintext notes, tamper detection, key mismatch, an interrupted `AtomicFile` write keeping the previous snapshot, write after a failed write, cleanup |
+| `StartupRecoveryCoordinatorTest` | 12 | normal startup, automatic recovery, no data exposure while recovering, blocked states, retry, idempotence, unexpected recovery exceptions, cancellation propagation |
+| `BackupIntegrityTest` | 12 | duplicate ids/targets/keys, invalid time zones and dates, future timestamps, oversized payloads, no logging, no user content in messages |
+| `BackupKdfCostTest` | 2 | measured cost of the reviewed work factor, accepted range |
+| `BackupConfigurationTest` | 7 | auto backup disabled, cloud/D2D/legacy exclusions, no incomplete cross-platform section, rule files parse, requested permissions |
+
+Instrumented tests (`RafiqAppTest`, `StartupGateTest`, `RafiqDatabaseInstrumentedTest`) are compiled
+by `assembleDebugAndroidTest` but not executed here: this environment has no device, no emulator and
+no KVM.
+
+### Measured key-derivation cost
+
+`PBKDF2-HMAC-SHA256` at 600 000 iterations plus AES-GCM took **251 ms** on the build machine's JVM
+(measured by `BackupKdfCostTest`). That is a server-class JVM, not a phone. No low-end API 26 device
+was available for this phase, so the work factor is justified against published guidance (OWASP
+recommends 600 000 for PBKDF2-HMAC-SHA256) rather than a device benchmark, and the header keeps the
+count explicit so it can be raised later without breaking old files.
 
 ## Provisional application ID
 
@@ -91,5 +278,28 @@ release or store submission.
 - The starter screen is intentionally minimal; it is not the final home screen.
 - Arabic RTL layout is enabled via `android:supportsRtl="true"`, and the application root
   sets the layout direction to RTL for this Arabic-first product.
-- Light and dark colour schemes follow the system theme by default.
+- Light and dark colour schemes follow the system theme by default; `ThemeMode` in the settings
+  repository is ready to drive an explicit choice once a settings screen exists.
 - No `LICENSE` file exists yet; this phase does not change the project's ownership policy.
+
+## Known limitations
+
+- No Quran text, mushaf pages, fonts or audio exist in the repository, and no content source or
+  licence has been selected. The data layer is deliberately content-agnostic.
+- No network layer, no connectivity detection and no synchronisation: the app performs no network
+  calls at all today.
+- No notification, alarm or background scheduling code, and no permissions for them.
+- No dependency injection framework; `RafiqDatabaseProvider`, `SettingsDataStoreProvider` and
+  `RestoreJournalFactory` are the only provisioning points.
+- The Keystore-backed journal key cannot be exercised in a JVM unit test: tests use the real
+  AES-GCM cipher with an in-memory key, so the encryption, format and failure paths are covered but
+  the Keystore provisioning itself is only exercised on a device.
+- Startup recovery is re-evaluated on every activity creation (for example after a configuration
+  change). That is a cheap file-existence check, but it is not a persistent process-wide guard.
+- The SAF export/import wrapper is covered by byte-level tests but has not been exercised against a
+  real document provider.
+- OEM-specific device-transfer behaviour cannot be verified here; the exclusion rules are the
+  documented mechanism, and a manufacturer that ignores them is outside the app's control.
+- Cross-platform transfer (Android 16 QPR2+) is not excluded, because excluding it requires a real
+  iOS app identity. There is no iOS counterpart to transfer to today; when one exists, the section
+  must be added with verified `bundleId`, `teamId` and `contentVersion` values before shipping.

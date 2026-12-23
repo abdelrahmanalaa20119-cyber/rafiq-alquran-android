@@ -2,4 +2,10 @@
 <resources>
     <string name="app_name">رفيق القرآن</string>
     <string name="foundation_message">تم تجهيز الأساس التقني للتطبيق. هذه نسخة تأسيسية للمرحلة الثانية.</string>
+    <string name="startup_checking">جارٍ التحقق من سلامة بياناتك…</string>
+    <string name="startup_recovering">جارٍ إكمال استعادة سابقة لبياناتك…</string>
+    <string name="startup_blocked_title">تعذّر إكمال استعادة البيانات</string>
+    <string name="startup_blocked_recovery">لم يُفتح التطبيق لأن هناك عملية استعادة لم تكتمل. بياناتك السابقة محفوظة، ويمكنك إعادة المحاولة.</string>
+    <string name="startup_blocked_journal">لم يُفتح التطبيق لأن سجل الاستعادة غير قابل للقراءة. لن يُحذف السجل تلقائيًا، وبياناتك الحالية لم تُمس.</string>
+    <string name="startup_retry">إعادة المحاولة</string>
 </resources>
