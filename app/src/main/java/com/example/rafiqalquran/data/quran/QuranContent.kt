@@ -51,7 +51,15 @@ class QuranContent internal constructor(
 
     fun referenceAt(ordinal: Int): QuranReference? = ayahs.getOrNull(ordinal - 1)?.reference
 
-    fun pageOf(reference: QuranReference): QuranPage? = spanOf(metadata.pages, reference)
+    /**
+     * The Tanzil metadata page that contains [reference].
+     *
+     * The name is deliberate: this answers "which page of Tanzil's Medina-mushaf numbering", which
+     * is not the same question as "which printed page of the KFGQPC 1441 edition". Using it to pick
+     * a page image would drift by a verse on the pages where the two layouts disagree.
+     */
+    fun tanzilMetadataPageOf(reference: QuranReference): TanzilMetadataPage? =
+        spanOf(metadata.pages, reference)
 
     fun juzOf(reference: QuranReference): QuranSection? = spanOf(metadata.juzs, reference)
 

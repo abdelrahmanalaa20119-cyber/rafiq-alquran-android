@@ -51,6 +51,21 @@ Verbatim copyright block published inside the file:
 
 Attribution shown to users: "Quran text: Tanzil Project - https://tanzil.net"
 
+Copyright year: the sources disagree, and this is recorded rather than resolved.
+
+  - The copyright block embedded in the downloaded file above reads "2007-2026".
+  - The copyright notice published on the Tanzil text licence page reads "2007-2021".
+  - The release statement for this text states Uthmani Version 1.1, published February 2021.
+
+  The file is an unmodified copy of the published original, so its embedded notice is left exactly
+  as published and its SHA-256 above is unchanged. The licence terms are the same under either
+  notice: Creative Commons Attribution 3.0, plus Tanzil's verbatim-only conditions (no changing the
+  text, keep this notice, credit Tanzil and link to tanzil.net).
+
+  Release follow-up: obtain written clarification from Tanzil Project on which year range applies to
+  this copy before publishing, and keep the answer next to this note. Do not edit the XML to match
+  either notice.
+
 2. Quran metadata
 -----------------
 File:      assets/quran/quran-data.xml

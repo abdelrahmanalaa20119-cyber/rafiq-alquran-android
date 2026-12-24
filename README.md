@@ -142,7 +142,13 @@ copyright block and the Amiri OFL licence, which is why the attribution stays av
 without a licences screen.
 
 Tanzil requires attribution and a link to `tanzil.net`, keeps the copyright notice in verbatim
-copies, and forbids changing the text. The app therefore never normalises, trims, reorders or
+copies, and forbids changing the text.
+
+One discrepancy is recorded rather than resolved: the copyright block inside the downloaded file
+reads `2007-2026`, the Tanzil text licence page shows `2007-2021`, and the release statement for this
+text says Uthmani 1.1, February 2021. The file is an unmodified copy, so its notice stays as
+published and its checksum is unchanged; `SOURCE.txt` records all three statements and marks written
+clarification from Tanzil as a release follow-up. The app therefore never normalises, trims, reorders or
 regenerates the text; `QuranTextIntegrityTest` compares every served verse against the raw bytes of
 the published file. Amiri is used unmodified under the SIL Open Font License 1.1 (not subset, not
 renamed).
@@ -158,19 +164,41 @@ renamed).
   none at all, and every other surah gets the exact 1:1 text through `SurahOpening.Basmala`. It is
   never inserted into an ayah, never numbered and never counted in the 6,236 verses.
 
-### Page numbers and the printed mushaf
+### Two different page-number systems
 
-Page numbers follow Tanzil's 604-page mapping. It agrees with the King Fahd Complex 1441 Hafs
-edition on most pages but not all: rendering all 604 pages and counting the ayah medallions in the
-artwork gave 571 pages with the same verse count as Tanzil's mapping and 33 that differ, while the
-corpus total reconciled exactly (6,236 medallions detected, 6,236 verses). The differences are
-layout, not content: the edition breaks pages at different verses, for example its page 145 starts
-at 6:131 where Tanzil starts at 6:132, and its page 591 holds 86:1-87:10 where Tanzil holds
-86:1-87:15.
+There are two unrelated 604-page systems, and the app currently knows only one of them.
 
-So page *N* of this metadata is not page *N* of a page-image asset. A page-image reader needs a
-mapping that matches the exact printed edition; `tools/mushaf/validate_pages.py --report` measures
-where the two disagree.
+| | Tanzil metadata pages | KFGQPC 1441 Hafs printed pages |
+| --- | --- | --- |
+| Source | the bundled `quran-data.xml` | the King Fahd Complex 1441 Hafs edition |
+| In the app | `QuranMetadata.pages`, `tanzilMetadataPageOf()` | not present |
+| Status | shipped, internally consistent, tested | not mapped |
+
+The API names the system it answers: `QuranContent.tanzilMetadataPageOf(reference)` returns a
+`TanzilMetadataPage`, and `QuranMetadata.pages` is documented as Tanzil's page starts. Nothing in
+the code is called `pageOf`, because a bare `pageOf` invites exactly the mistake below.
+
+The two systems do **not** agree. Rendering all 604 pages of the 1441 edition and counting the ayah
+medallions in the artwork gave 571 pages with the same verse count as Tanzil's spans and 33 that
+differ, while the corpus total reconciled exactly (6,236 medallions detected, 6,236 verses). The
+differences are layout, not content: the edition's page 145 starts at 6:131 where Tanzil's starts at
+6:132, and its page 591 holds 86:1-87:10 where Tanzil's holds 86:1-87:15.
+
+What that measurement does and does not prove:
+
+- It proves every page's *verse count* in the rendered edition.
+- It does **not** prove verse *identity* on the 571 pages whose counts happen to match: a boundary
+  shifted by one verse keeps the count identical on both pages it moves between.
+
+Therefore `TanzilMetadataPage` must never be used to pick a KFGQPC page image. The rule is:
+
+- `QuranReference(surah, ayah)` is the only canonical Quran position.
+- A future KFGQPC page reader uses a separate, edition-specific map, `KFGQPC_1441_HAFS`, built from
+  the edition itself and verified by reading the printed page boundaries, not by matching counts.
+- Tanzil metadata is never edited to imitate KFGQPC pages, and page starts are never inferred from
+  medallion counts.
+
+`tools/mushaf/validate_pages.py --report` measures where the two systems disagree today.
 
 ### Deliberately not bundled
 

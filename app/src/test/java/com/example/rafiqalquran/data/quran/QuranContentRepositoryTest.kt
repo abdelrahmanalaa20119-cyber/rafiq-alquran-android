@@ -95,8 +95,8 @@ class QuranContentRepositoryTest {
             assertEquals(6236, content.ordinalOf(QuranReference(114, 6)))
             assertEquals(QuranReference(2, 255), content.referenceAt(262))
 
-            assertEquals(1, content.pageOf(QuranReference(1, 1))?.index)
-            assertEquals(604, content.pageOf(QuranReference(114, 6))?.index)
+            assertEquals(1, content.tanzilMetadataPageOf(QuranReference(1, 1))?.index)
+            assertEquals(604, content.tanzilMetadataPageOf(QuranReference(114, 6))?.index)
             assertEquals(30, content.juzOf(QuranReference(114, 6))?.index)
             assertEquals(240, content.hizbQuarterOf(QuranReference(114, 6))?.index)
             assertEquals(7, content.manzilOf(QuranReference(114, 6))?.index)
@@ -104,7 +104,7 @@ class QuranContentRepositoryTest {
 
             assertNull(content.ayah(1, 8))
             assertNull(content.ayah(0, 0))
-            assertNull(content.pageOf(QuranReference(1, 0)))
+            assertNull(content.tanzilMetadataPageOf(QuranReference(1, 0)))
             assertNull(content.ayahsOf(115).firstOrNull())
         }
     }

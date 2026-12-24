@@ -39,7 +39,16 @@ data class SurahInfo(
  */
 data class QuranSpan(val index: Int, val start: QuranReference, val ayahCount: Int)
 
-typealias QuranPage = QuranSpan
+/**
+ * One of the 604 page starts published in the Tanzil metadata.
+ *
+ * These are Tanzil's Medina-mushaf pages. They are **not** the printed pages of the King Fahd
+ * Complex 1441 Hafs edition: comparing rendered 1441 pages with these spans showed 571 pages with
+ * the same verse count and 33 that differ, because the edition breaks pages at different verses.
+ * A page-image reader for the 1441 edition needs its own verified mapping; this type must never be
+ * used to address those images.
+ */
+typealias TanzilMetadataPage = QuranSpan
 
 typealias QuranSection = QuranSpan
 

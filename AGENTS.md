@@ -27,6 +27,9 @@ exported Room schema at `app/schemas/...` (working directory is the module direc
 
 These are load-bearing; the tests enforce them.
 
+- **Parsing is fail-closed.** `QuranXmlParsers` verifies every hardening feature it sets and
+  refuses to parse when a control cannot be installed or does not read back. `runCatching { setFeature }`
+  was the original defect: it let the parser continue with a control silently missing.
 - **Never normalise, trim or reorder Quran text.** The Tanzil text is not NFC-normalised (5,748 of
   6,236 verses are not), so `Normalizer.normalize(...)` or a hand-typed Arabic literal silently
   changes the text. Assert with codepoints (`'\u0628'`), never with a pasted Arabic string.
@@ -39,12 +42,23 @@ These are load-bearing; the tests enforce them.
   the corpus; the loader rejects anything else. Do not hardcode them.
 - The Quran is never written to Room. `UserDataSchemaUnchangedTest` guards the Phase 3 schema.
 
-## Tanzil page numbers are not the 1441 edition's pages
+## Two page systems: Tanzil metadata vs KFGQPC 1441
 
-Rendering all 604 pages and counting ayah medallions: 571 pages match Tanzil's mapping, 33 differ,
-and the corpus reconciles exactly (6,236 = 6,236). The 1441 edition breaks pages at different
-verses (its page 591 holds 86:1–87:10; Tanzil's holds 86:1–87:15). A page-image reader needs a
-mapping for the exact printed edition — do not assume `pageOf()` matches a raster asset.
+`tanzilMetadataPageOf()` and `QuranMetadata.pages` (type `TanzilMetadataPage`) answer only for
+Tanzil's Medina-mushaf numbering. There is no `pageOf()` on purpose: a bare name invites a future
+reader to index KFGQPC 1441 images with Tanzil boundaries.
+
+Rendering all 604 pages and counting ayah medallions: 571 pages match Tanzil's spans, 33 differ, and
+the corpus reconciles exactly (6,236 = 6,236). Matching counts prove verse *counts*, not verse
+*identity* — a one-verse boundary shift keeps both pages' counts equal. The 1441 edition breaks pages
+at different verses (its page 591 holds 86:1–87:10; Tanzil's holds 86:1–87:15).
+
+Rules:
+
+- `QuranReference(surah, ayah)` is the only canonical position.
+- A KFGQPC page reader needs a separate `KFGQPC_1441_HAFS` map, verified against the printed
+  edition itself, never inferred from medallion counts.
+- Never edit the Tanzil metadata to imitate KFGQPC pages.
 
 ## Mushaf pipeline
 

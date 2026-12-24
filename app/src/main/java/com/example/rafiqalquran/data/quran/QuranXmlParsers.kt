@@ -1,10 +1,69 @@
 package com.example.rafiqalquran.data.quran
 
 import java.io.InputStream
-import javax.xml.parsers.SAXParser
+import javax.xml.XMLConstants
 import javax.xml.parsers.SAXParserFactory
 import org.xml.sax.Attributes
+import org.xml.sax.EntityResolver
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import org.xml.sax.SAXNotRecognizedException
+import org.xml.sax.SAXNotSupportedException
+import org.xml.sax.XMLReader
+import org.xml.sax.ext.LexicalHandler
 import org.xml.sax.helpers.DefaultHandler
+
+private const val FEATURE_EXTERNAL_GENERAL_ENTITIES =
+    "http://xml.org/sax/features/external-general-entities"
+private const val FEATURE_EXTERNAL_PARAMETER_ENTITIES =
+    "http://xml.org/sax/features/external-parameter-entities"
+private const val FEATURE_LOAD_EXTERNAL_DTD =
+    "http://apache.org/xml/features/nonvalidating/load-external-dtd"
+private const val FEATURE_DISALLOW_DOCTYPE =
+    "http://apache.org/xml/features/disallow-doctype-decl"
+private const val FEATURE_XINCLUDE = "http://apache.org/xml/features/xinclude"
+private const val PROPERTY_LEXICAL_HANDLER = "http://xml.org/sax/properties/lexical-handler"
+
+/**
+ * Hardening controls applied to both the factory and the reader.
+ *
+ * The Apache/Xerces-only ones do not exist on Android's Expat parser, where the DTD rejection and
+ * the entity resolver below are the controls that actually hold.
+ */
+private val HARDENING_FEATURES = listOf(
+    XMLConstants.FEATURE_SECURE_PROCESSING to true,
+    FEATURE_DISALLOW_DOCTYPE to true,
+    FEATURE_EXTERNAL_GENERAL_ENTITIES to false,
+    FEATURE_EXTERNAL_PARAMETER_ENTITIES to false,
+    FEATURE_LOAD_EXTERNAL_DTD to false,
+    FEATURE_XINCLUDE to false,
+)
+
+/** Refuses every external entity, whatever the parser would otherwise have done. */
+private object RejectingEntityResolver : EntityResolver {
+    override fun resolveEntity(publicId: String?, systemId: String?): InputSource = throw SAXException(
+        "external entity resolution is not allowed while reading the Quran assets",
+    )
+}
+
+/** Refuses any DTD, which also makes internal entity expansion impossible. */
+private object DtdRejectingLexicalHandler : LexicalHandler {
+    override fun startDTD(name: String?, publicId: String?, systemId: String?) {
+        throw SAXException("DOCTYPE declarations are not allowed in the Quran assets")
+    }
+
+    override fun endDTD() = Unit
+
+    override fun startEntity(name: String?) = Unit
+
+    override fun endEntity(name: String?) = Unit
+
+    override fun startCDATA() = Unit
+
+    override fun endCDATA() = Unit
+
+    override fun comment(ch: CharArray?, start: Int, length: Int) = Unit
+}
 
 internal data class ParsedSurah(
     val index: Int,
@@ -45,18 +104,25 @@ internal data class ParsedMetadata(
  *
  * They read the attributes they need and never rewrite, normalise or reorder text: the strings that
  * reach the app are exactly the ones in the published XML.
+ *
+ * Parsing is fail-closed. The assets are packaged, but a replaced or tampered asset must not be able
+ * to reach the file system or the network, so every hardening control the platform offers is applied
+ * and verified, and two controls that do not depend on the platform are always installed: a DTD
+ * rejection in the lexical handler and an entity resolver that refuses every request. When a
+ * mandatory control cannot be installed or cannot be verified, parsing is refused rather than
+ * performed insecurely.
  */
 internal object QuranXmlParsers {
 
     fun parseText(input: InputStream): List<ParsedSurah> {
         val handler = TextHandler()
-        newParser().parse(input, handler)
+        parse(input, handler)
         return handler.suras
     }
 
     fun parseMetadata(input: InputStream): ParsedMetadata {
         val handler = MetadataHandler()
-        newParser().parse(input, handler)
+        parse(input, handler)
         return ParsedMetadata(
             version = handler.rootVersion ?: "",
             copyright = handler.rootCopyright ?: "",
@@ -70,17 +136,89 @@ internal object QuranXmlParsers {
         )
     }
 
-    private fun newParser(): SAXParser {
-        val factory = SAXParserFactory.newInstance()
-        factory.isNamespaceAware = false
-        // The published files have no DTD; refusing external entities keeps a tampered asset from
-        // reaching outside the APK.
-        runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) }
-        runCatching { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
-        runCatching {
-            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+    private fun parse(input: InputStream, handler: DefaultHandler) {
+        val reader = newSecureXmlReader()
+        reader.contentHandler = handler
+        reader.errorHandler = handler
+        try {
+            // No system identifier is supplied, so a relative reference has nothing to resolve to.
+            reader.parse(InputSource(input))
+        } catch (error: QuranContentException) {
+            throw error
+        } catch (error: Exception) {
+            throw QuranContentException("the bundled XML could not be parsed safely", error)
         }
-        return factory.newSAXParser()
+    }
+
+    /**
+     * Builds a reader that cannot resolve anything external, or refuses to build one.
+     *
+     * [factory] is injectable so the refusal paths can be tested without a hostile parser.
+     */
+    internal fun newSecureXmlReader(factory: SAXParserFactory = SAXParserFactory.newInstance()): XMLReader {
+        factory.isNamespaceAware = false
+        factory.isValidating = false
+
+        val reader = try {
+            factory.newSAXParser().xmlReader
+        } catch (error: Exception) {
+            throw QuranContentException("cannot create an XML parser", error)
+        }
+
+        HARDENING_FEATURES.forEach { (name, value) -> applyFeature(factory, reader, name, value) }
+
+        reader.entityResolver = RejectingEntityResolver
+        try {
+            reader.setProperty(PROPERTY_LEXICAL_HANDLER, DtdRejectingLexicalHandler)
+        } catch (error: Exception) {
+            throw QuranContentException(
+                "this XML parser offers no way to reject DOCTYPE declarations, so it cannot be used",
+                error,
+            )
+        }
+        return reader
+    }
+
+    /**
+     * Applies one hardening feature and verifies that it took effect.
+     *
+     * A parser that accepts a control and then reports a different value is treated as untrustworthy
+     * and the parse is refused: the app never assumes a control is in place because it asked for it.
+     */
+    private fun applyFeature(factory: SAXParserFactory, reader: XMLReader, name: String, value: Boolean) {
+        val acceptedByFactory = trySetFeature { factory.setFeature(name, value) }
+        val acceptedByReader = trySetFeature { reader.setFeature(name, value) }
+        val reported = try {
+            reader.getFeature(name)
+        } catch (error: Exception) {
+            null
+        }
+
+        if (acceptedByFactory || acceptedByReader) {
+            if (reported == null) {
+                throw QuranContentException("the XML parser accepted '$name' but cannot report its value")
+            }
+            if (reported != value) {
+                throw QuranContentException("the XML parser did not apply '$name'")
+            }
+            return
+        }
+        // The platform does not implement this control at all. The DTD rejection and the entity
+        // resolver cover it, but a parser that reports the unsafe value is still refused.
+        if (reported != null && reported != value) {
+            throw QuranContentException("the XML parser refuses to configure '$name'")
+        }
+    }
+
+    private inline fun trySetFeature(set: () -> Unit): Boolean = try {
+        set()
+        true
+    } catch (error: SAXNotRecognizedException) {
+        false
+    } catch (error: SAXNotSupportedException) {
+        false
+    } catch (error: RuntimeException) {
+        false
     }
 
     private fun Attributes.required(name: String, element: String): String =

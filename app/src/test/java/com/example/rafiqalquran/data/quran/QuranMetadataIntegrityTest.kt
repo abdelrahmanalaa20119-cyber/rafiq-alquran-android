@@ -100,7 +100,7 @@ class QuranMetadataIntegrityTest {
         var previousManzil = 0
         var previousRuku = 0
         content.ayahs.forEach { ayah ->
-            val page = content.pageOf(ayah.reference) ?: error("${ayah.reference} has no page")
+            val page = content.tanzilMetadataPageOf(ayah.reference) ?: error("${ayah.reference} has no page")
             val juz = content.juzOf(ayah.reference) ?: error("${ayah.reference} has no juz")
             val quarter = content.hizbQuarterOf(ayah.reference) ?: error("${ayah.reference} has no quarter")
             val manzil = content.manzilOf(ayah.reference) ?: error("${ayah.reference} has no manzil")
@@ -138,9 +138,9 @@ class QuranMetadataIntegrityTest {
 
     @Test
     fun knownPageJuzAndSajdahBoundariesAreCorrect() {
-        assertEquals(1, content.pageOf(QuranReference(1, 1))?.index)
-        assertEquals(2, content.pageOf(QuranReference(2, 1))?.index)
-        assertEquals(604, content.pageOf(QuranReference(114, 6))?.index)
+        assertEquals(1, content.tanzilMetadataPageOf(QuranReference(1, 1))?.index)
+        assertEquals(2, content.tanzilMetadataPageOf(QuranReference(2, 1))?.index)
+        assertEquals(604, content.tanzilMetadataPageOf(QuranReference(114, 6))?.index)
         assertEquals(QuranReference(112, 1), metadata.pages.last().start)
 
         assertEquals(1, content.juzOf(QuranReference(1, 1))?.index)
@@ -165,8 +165,8 @@ class QuranMetadataIntegrityTest {
 
     @Test
     fun outOfRangeLookupsReturnNull() {
-        assertNull(content.pageOf(QuranReference(115, 1)))
-        assertNull(content.pageOf(QuranReference(1, 8)))
+        assertNull(content.tanzilMetadataPageOf(QuranReference(115, 1)))
+        assertNull(content.tanzilMetadataPageOf(QuranReference(1, 8)))
         assertNull(content.juzOf(QuranReference(0, 1)))
         assertNull(content.ordinalOf(QuranReference(2, 287)))
         assertNull(content.referenceAt(0))

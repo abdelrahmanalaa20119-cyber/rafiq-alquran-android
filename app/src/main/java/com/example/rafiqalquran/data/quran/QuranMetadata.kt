@@ -9,7 +9,14 @@ package com.example.rafiqalquran.data.quran
 data class QuranMetadata(
     val version: String,
     val copyright: String,
-    val pages: List<QuranPage>,
+    /**
+     * The 604 page boundaries of the Tanzil metadata source, not of a printed mushaf.
+     *
+     * They are internally consistent (they tile the 6,236 verses) but they do not line up with the
+     * King Fahd Complex 1441 Hafs edition on every page, so they must not be used to index that
+     * edition's page images. See [TanzilMetadataPage].
+     */
+    val pages: List<TanzilMetadataPage>,
     val juzs: List<QuranSection>,
     val hizbQuarters: List<QuranSection>,
     val manzils: List<QuranSection>,
