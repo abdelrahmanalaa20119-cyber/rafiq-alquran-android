@@ -10,6 +10,15 @@ val DeepGreenSoft = Color(0xFFDCE8E1)
 val DeepGreenNight = Color(0xFF1F4A3D)
 val MutedGold = Color(0xFFB59659)
 val MutedGoldSoft = Color(0xFFD3B87E)
+
+/**
+ * Gold for text and icons on the sand surfaces.
+ *
+ * [MutedGold] only reaches 2.38:1 on [WarmSand] and 2.07:1 on [WarmSandDeep], well below the 4.5:1
+ * required for small text, so it is kept for decorative fills and this darker gold carries every
+ * gold glyph: 5.57:1 on [WarmSand] and 4.85:1 on [WarmSandDeep].
+ */
+val GoldInk = Color(0xFF74591F)
 val DarkInk = Color(0xFF292923)
 val InkMuted = Color(0xFF5A564B)
 val NightPaper = Color(0xFF14140F)

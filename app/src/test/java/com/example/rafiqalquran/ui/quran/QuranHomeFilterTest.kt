@@ -46,4 +46,39 @@ class QuranHomeFilterTest {
     fun unmatchedQueryReturnsNothing() {
         assertTrue(filterSurahs(surahs, "لا يوجد").isEmpty())
     }
+
+    @Test
+    fun westernArabicAndPersianNumeralsFindTheSameSurah() {
+        val western = filterSurahs(surahs, "2")
+        val arabicIndic = filterSurahs(surahs, "\u0662")
+        val persian = filterSurahs(surahs, "\u06F2")
+
+        assertEquals(listOf(2), western.map { it.index })
+        assertEquals(western, arabicIndic)
+        assertEquals(western, persian)
+    }
+
+    @Test
+    fun multiDigitNumeralsWorkInEveryForm() {
+        assertEquals(listOf(114), filterSurahs(surahs, "114").map { it.index })
+        assertEquals(listOf(114), filterSurahs(surahs, "\u0661\u0661\u0664").map { it.index })
+        assertEquals(listOf(114), filterSurahs(surahs, "\u06F1\u06F1\u06F4").map { it.index })
+    }
+
+    @Test
+    fun numeralSearchSurroundingWhitespaceIsIgnored() {
+        assertEquals(listOf(2), filterSurahs(surahs, "  \u0662  ").map { it.index })
+    }
+
+    @Test
+    fun numeralSearchDoesNotRewriteTheDisplayedNames() {
+        // The matched entry must be the untouched canonical record, not a normalised copy.
+        assertEquals(surahs[1], filterSurahs(surahs, "\u0662").single())
+        assertEquals("البقرة", filterSurahs(surahs, "\u0662").single().nameArabic)
+    }
+
+    @Test
+    fun arabicNameSearchStillWorksAfterDigitFolding() {
+        assertEquals(listOf(1), filterSurahs(surahs, "الفاتحة").map { it.index })
+    }
 }

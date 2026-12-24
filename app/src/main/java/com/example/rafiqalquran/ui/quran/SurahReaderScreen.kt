@@ -205,7 +205,7 @@ private fun SurahHeader(surah: SurahInfo, opening: SurahOpening) {
                     fontSize = 26.sp,
                     lineHeight = 52.sp,
                 ),
-                color = MaterialTheme.colorScheme.secondary,
+                color = MaterialTheme.colorScheme.tertiary,
                 textAlign = TextAlign.Center,
             )
         }
@@ -243,7 +243,7 @@ private fun AyahItem(
                 Text(
                     text = arabicIndic(ayah.ayah),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
+                    color = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
@@ -257,7 +257,7 @@ private fun AyahItem(
                         if (isBookmarked) R.string.ayah_bookmark_remove else R.string.ayah_bookmark_add,
                     ),
                     tint = if (isBookmarked) {
-                        MaterialTheme.colorScheme.secondary
+                        MaterialTheme.colorScheme.tertiary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },

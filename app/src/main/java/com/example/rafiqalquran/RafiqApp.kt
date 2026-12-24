@@ -34,13 +34,14 @@ import androidx.compose.ui.unit.dp
 import com.example.rafiqalquran.data.RafiqContainer
 import com.example.rafiqalquran.data.RafiqContainerProvider
 import com.example.rafiqalquran.data.quran.QuranContent
-import com.example.rafiqalquran.data.quran.QuranReference
 import com.example.rafiqalquran.data.quran.RevelationType
 import com.example.rafiqalquran.data.quran.SurahInfo
 import com.example.rafiqalquran.startup.StartupRecoveryCoordinator
 import com.example.rafiqalquran.ui.quran.BookmarksScreen
 import com.example.rafiqalquran.ui.quran.QuranHomeScreen
+import com.example.rafiqalquran.ui.quran.QuranNavigationState
 import com.example.rafiqalquran.ui.quran.QuranReadingSession
+import com.example.rafiqalquran.ui.quran.QuranScreen
 import com.example.rafiqalquran.ui.quran.ResolvedPosition
 import com.example.rafiqalquran.ui.quran.SurahReaderScreen
 import com.example.rafiqalquran.ui.startup.RafiqStartupGate
@@ -93,8 +94,6 @@ fun RafiqApp(modifier: Modifier = Modifier) {
     val container = remember(context) { RafiqContainerProvider.get(context) }
     RafiqApp(container = container, modifier = modifier)
 }
-
-private enum class QuranScreen { Home, Reader, Bookmarks }
 
 private sealed interface ContentState {
     data object Loading : ContentState
@@ -159,19 +158,13 @@ private fun QuranNavigation(
     // leaves a screen is not cancelled by that screen leaving the composition.
     val scope = rememberCoroutineScope()
 
-    var screen by rememberSaveable { mutableStateOf(QuranScreen.Home) }
-    var readerSurah by rememberSaveable { mutableIntStateOf(1) }
-    var readerTargetAyah by rememberSaveable { mutableIntStateOf(0) }
-
-    fun openReader(surah: Int, ayah: Int) {
-        readerSurah = surah
-        readerTargetAyah = ayah
-        screen = QuranScreen.Reader
+    var navigation by rememberSaveable(stateSaver = QuranNavigationState.Saver) {
+        mutableStateOf(QuranNavigationState())
     }
 
-    BackHandler(enabled = screen != QuranScreen.Home) { screen = QuranScreen.Home }
+    BackHandler(enabled = navigation.screen != QuranScreen.Home) { navigation = navigation.back() }
 
-    when (screen) {
+    when (navigation.screen) {
         QuranScreen.Home -> {
             val record by session.observePosition().collectAsState(initial = null)
             val reference = session.resolvePosition(record)
@@ -183,17 +176,17 @@ private fun QuranNavigation(
             QuranHomeScreen(
                 surahs = session.surahs,
                 savedPosition = savedPosition,
-                onContinueReading = { position -> openReader(position.surah, position.ayah) },
-                onOpenSurah = { surah -> openReader(surah, 0) },
-                onOpenBookmarks = { screen = QuranScreen.Bookmarks },
+                onContinueReading = { position -> navigation = navigation.continueReading(position) },
+                onOpenSurah = { surah -> navigation = navigation.openSurah(surah) },
+                onOpenBookmarks = { navigation = navigation.openBookmarks() },
                 modifier = modifier,
             )
         }
 
         QuranScreen.Reader -> {
-            val surah = session.surah(readerSurah)
+            val surah = session.surah(navigation.readerSurah)
             if (surah == null) {
-                screen = QuranScreen.Home
+                navigation = navigation.back()
             } else {
                 val ayahs = remember(surah.index) { session.ayahsOf(surah.index) }
                 val bookmarked by session.observeBookmarkedReferences()
@@ -202,13 +195,9 @@ private fun QuranNavigation(
                     surah = surah,
                     ayahs = ayahs,
                     opening = session.openingOf(surah.index),
-                    initialTarget = if (readerTargetAyah > 0) {
-                        QuranReference(readerSurah, readerTargetAyah)
-                    } else {
-                        null
-                    },
+                    initialTarget = navigation.readerTarget,
                     bookmarked = bookmarked,
-                    onBack = { screen = QuranScreen.Home },
+                    onBack = { navigation = navigation.back() },
                     onToggleBookmark = { reference ->
                         scope.launch { session.toggleBookmark(reference) }
                     },
@@ -224,9 +213,9 @@ private fun QuranNavigation(
             val bookmarks by session.observeBookmarks().collectAsState(initial = emptyList())
             BookmarksScreen(
                 bookmarks = bookmarks,
-                onOpen = { reference -> openReader(reference.surah, reference.ayah) },
+                onOpen = { reference -> navigation = navigation.openBookmark(reference) },
                 onRemove = { id -> scope.launch { session.removeBookmark(id) } },
-                onBack = { screen = QuranScreen.Home },
+                onBack = { navigation = navigation.back() },
                 modifier = modifier,
             )
         }

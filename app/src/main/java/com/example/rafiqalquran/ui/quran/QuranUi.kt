@@ -29,7 +29,7 @@ private const val ARABIC_INDIC_ZERO = '\u0660'
  * Done by hand instead of through a locale-dependent formatter so the output is identical on every
  * device and in tests.
  */
-fun arabicIndic(number: Int): String = buildString {
+internal fun arabicIndic(number: Int): String = buildString {
     val digits = number.toString()
     digits.forEach { character ->
         if (character in '0'..'9') {
@@ -37,5 +37,23 @@ fun arabicIndic(number: Int): String = buildString {
         } else {
             append(character)
         }
+    }
+}
+
+/**
+ * Folds Arabic-Indic (٠-٩) and Persian (۰-۹) digits onto ASCII so a query compares equal to
+ * `SurahInfo.index.toString()`.
+ *
+ * Used for the search query only: displayed names and Quran content are never rewritten.
+ */
+internal fun normalizeDigits(value: String): String = buildString(value.length) {
+    value.forEach { character ->
+        append(
+            when (character) {
+                in '\u0660'..'\u0669' -> '0' + (character - '\u0660')
+                in '\u06F0'..'\u06F9' -> '0' + (character - '\u06F0')
+                else -> character
+            },
+        )
     }
 }

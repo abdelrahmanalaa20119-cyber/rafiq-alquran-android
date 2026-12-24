@@ -221,12 +221,25 @@ Therefore `TanzilMetadataPage` must never be used to pick a KFGQPC page image. T
 
 | Screen | What it does |
 | --- | --- |
-| Quran home | Title, "continue reading" card (or a start-from-Al-Fatiha button), bookmark entry, local name filter and the index of all 114 surahs with their Arabic name, revelation type and ayah count |
+| Quran home | Title, "continue reading" card (or a start-from-Al-Fatiha button), bookmark entry, local name filter (accepts Western, Arabic-Indic and Persian digits) and the index of all 114 surahs with their Arabic name, revelation type and ayah count |
 | Surah reader | Surah name and metadata, the display-only Basmala where the policy calls for it, and one lazy item per ayah in the bundled Amiri Quran font, each with its number and a bookmark toggle |
 | Bookmarks | Every saved ayah of this edition, opened at its exact verse, removable from the list |
 
 Reading is continuous vertical scrolling. It is deliberately **not** the 604-page Madinah Mushaf
 layout: no verified KFGQPC 1441 page map exists, so no page images and no page boundaries are shown.
+
+### Colour and contrast
+
+Gold serves two roles, because one value cannot do both jobs on a sand background:
+
+| Token | Value (light) | Use | Contrast |
+| --- | --- | --- | --- |
+| `secondary` | `#B59659` | Decorative accent bar only | 2.38:1 on sand — never text |
+| `tertiary` | `#74591F` | Surah numbers, ayah numbers, Basmala, bookmark icon | 5.57:1 on sand, 4.85:1 on the sand-deep badge |
+| `onSurface` | `#292923` | Ayah text | 12.4:1 |
+
+Dark theme keeps the soft gold `#D3B87E` for both roles (9.61:1 on the night surface). `RafiqContrastTest`
+computes WCAG ratios from the shipped `ColorScheme` values, so a palette edit that breaks AA fails the build.
 
 ### Where the content comes from
 
@@ -255,7 +268,9 @@ reuse `BookmarkRepository`, whose unique index refuses duplicates.
 
 ### Navigation and state
 
-Three screens, one `rememberSaveable` route plus `BackHandler`: no Navigation Compose dependency.
+Three screens, one `rememberSaveable` state object (`QuranNavigationState`) plus `BackHandler`: no
+Navigation Compose dependency. The reader remembers which screen opened it, so back from a bookmark
+returns to the bookmark list while back from a surah opened in the index returns home.
 `QuranReadingSession` holds the reading workflow with no Compose types and is unit-tested against the
 real corpus and a real in-memory Room database. The corpus is loaded off the main thread by
 `QuranContentRepository` and cached in the shared `RafiqContainer`.

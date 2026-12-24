@@ -64,6 +64,15 @@ These are load-bearing; the tests enforce them.
 - Navigation is a `rememberSaveable` route enum plus `BackHandler`. No Navigation Compose dependency:
   adding one for three screens would buy nothing.
 - All interface text lives in `res/values/strings.xml`; `AppResourcesTest` enforces the keys.
+- **Gold has two roles.** `secondary` (#B59659) is decorative only: 2.38:1 on sand, 2.07:1 on the
+  sand-deep badge, so it may fill shapes but never carry text. `tertiary` is the readable gold
+  (`GoldInk` #74591F light, `MutedGoldSoft` dark) and is what every gold glyph uses. `RafiqContrastTest`
+  measures both schemes and fails if a text pair drops below AA.
+- Navigation lives in `QuranNavigationState`, a plain value class with a `listSaver`. The reader
+  returns to whichever screen opened it, so a bookmark goes back to the bookmark list while a surah
+  opened from the index goes home. Keep both paths covered by `QuranNavigationStateTest`.
+- Search folds Arabic-Indic and Persian digits onto ASCII (`normalizeDigits`) for the query only;
+  displayed names are never rewritten.
 - Icons are local vector drawables (`ic_bookmark_*`, `ic_arrow_back` with `autoMirrored`).
   `material-icons-core` is not on the classpath, so `Icons.Filled.*` will not compile.
 - The reader renders ayahs from `QuranContentRepository` only, with `openingOf(surah)` for the

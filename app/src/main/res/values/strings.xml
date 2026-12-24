@@ -26,7 +26,7 @@
     <string name="revelation_meccan">مكية</string>
     <string name="revelation_medinan">مدنية</string>
 
-    <string name="reader_back">العودة إلى الفهرس</string>
+    <string name="reader_back">رجوع</string>
     <string name="reader_position_summary">السورة رقم %1$s</string>
     <string name="reader_surah_meta">%1$s · %2$s آية · ترتيب النزول %3$s</string>
     <string name="ayah_bookmark_add">حفظ الآية</string>

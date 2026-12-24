@@ -185,7 +185,7 @@ private fun SurahRow(surah: SurahInfo, onClick: () -> Unit) {
         Text(
             text = arabicIndic(surah.index),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.secondary,
+            color = MaterialTheme.colorScheme.tertiary,
             modifier = Modifier.width(36.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -226,10 +226,13 @@ private fun SurahRow(surah: SurahInfo, onClick: () -> Unit) {
 internal fun filterSurahs(surahs: List<SurahInfo>, query: String): List<SurahInfo> {
     val trimmed = query.trim()
     if (trimmed.isEmpty()) return surahs
+    // Digits are folded for the numeric comparison only, so "2", "٢" and "۲" all find surah 2
+    // while the displayed names stay exactly as the canonical metadata has them.
+    val numericQuery = normalizeDigits(trimmed)
     return surahs.filter { surah ->
         surah.nameArabic.contains(trimmed) ||
             surah.nameTransliteration.contains(trimmed, ignoreCase = true) ||
             surah.nameEnglish.contains(trimmed, ignoreCase = true) ||
-            surah.index.toString() == trimmed
+            surah.index.toString() == numericQuery
     }
 }

@@ -96,12 +96,55 @@ class QuranReaderTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
-        composeTestRule.onNodeWithContentDescription("العودة إلى الفهرس").performClick()
+        composeTestRule.onNodeWithContentDescription("رجوع").performClick()
         composeTestRule.waitUntil(timeoutMillis = 20_000) {
             composeTestRule.onAllNodesWithText("المحفوظات").fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithText("المحفوظات").performClick()
 
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithText("الفاتحة · الآية ١").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("الفاتحة · الآية ١").assertIsDisplayed()
+    }
+
+    @Test
+    fun leavingTheReaderAfterOpeningABookmarkReturnsToTheBookmarkList() {
+        composeTestRule.setContent {
+            RafiqAlQuranTheme { RafiqApp() }
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithText("الفاتحة").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("الفاتحة").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithContentDescription("حفظ الآية")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onAllNodesWithContentDescription("حفظ الآية")[0].performClick()
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithContentDescription("إزالة الحفظ")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithContentDescription("رجوع").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithText("المحفوظات").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("المحفوظات").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithText("الفاتحة · الآية ١").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithText("الفاتحة · الآية ١").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithContentDescription("حفظ الآية")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithContentDescription("رجوع").performClick()
+
+        // Back from a bookmark must land on the bookmark list, not the surah index.
         composeTestRule.waitUntil(timeoutMillis = 20_000) {
             composeTestRule.onAllNodesWithText("الفاتحة · الآية ١").fetchSemanticsNodes().isNotEmpty()
         }

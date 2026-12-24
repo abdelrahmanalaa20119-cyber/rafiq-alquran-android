@@ -6,13 +6,16 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
-private val LightColors = lightColorScheme(
+internal val RafiqLightColors = lightColorScheme(
     primary = DeepGreen,
     onPrimary = WarmSand,
     primaryContainer = DeepGreenSoft,
     onPrimaryContainer = DeepGreen,
     secondary = MutedGold,
     onSecondary = DarkInk,
+    // Readable gold for text and icons; secondary stays decorative (2.38:1 would fail AA).
+    tertiary = GoldInk,
+    onTertiary = WarmSand,
     background = WarmSand,
     onBackground = DarkInk,
     surface = WarmSand,
@@ -22,13 +25,15 @@ private val LightColors = lightColorScheme(
     outline = OutlineSand,
 )
 
-private val DarkColors = darkColorScheme(
+internal val RafiqDarkColors = darkColorScheme(
     primary = DeepGreenSoft,
     onPrimary = DeepGreen,
     primaryContainer = DeepGreenNight,
     onPrimaryContainer = DeepGreenSoft,
     secondary = MutedGoldSoft,
     onSecondary = DarkInk,
+    tertiary = MutedGoldSoft,
+    onTertiary = DarkInk,
     background = NightPaper,
     onBackground = NightInk,
     surface = NightPaper,
@@ -48,7 +53,7 @@ fun RafiqAlQuranTheme(
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = if (darkTheme) RafiqDarkColors else RafiqLightColors,
         typography = RafiqTypography,
         content = content,
     )
