@@ -5,36 +5,37 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 
 private val LightColors = lightColorScheme(
-    primary = EmeraldGreen,
-    onPrimary = Color.White,
-    primaryContainer = EmeraldContainer,
-    onPrimaryContainer = EmeraldOnContainer,
-    secondary = DesertGold,
-    onSecondary = Color.White,
-    background = SandSurface,
-    onBackground = InkOnSurface,
-    surface = SandSurface,
-    onSurface = InkOnSurface,
-    surfaceVariant = SandSurfaceVariant,
-    onSurfaceVariant = InkOnSurfaceVariant,
+    primary = DeepGreen,
+    onPrimary = WarmSand,
+    primaryContainer = DeepGreenSoft,
+    onPrimaryContainer = DeepGreen,
+    secondary = MutedGold,
+    onSecondary = DarkInk,
+    background = WarmSand,
+    onBackground = DarkInk,
+    surface = WarmSand,
+    onSurface = DarkInk,
+    surfaceVariant = WarmSandDeep,
+    onSurfaceVariant = InkMuted,
+    outline = OutlineSand,
 )
 
 private val DarkColors = darkColorScheme(
-    primary = EmeraldGreenLight,
-    onPrimary = EmeraldOnContainer,
-    primaryContainer = EmeraldContainerDark,
-    onPrimaryContainer = EmeraldOnContainerDark,
-    secondary = DesertGoldLight,
-    onSecondary = InkOnSurface,
-    background = NightSurface,
-    onBackground = NightOnSurface,
-    surface = NightSurface,
-    onSurface = NightOnSurface,
-    surfaceVariant = InkOnSurfaceVariant,
-    onSurfaceVariant = NightOnSurfaceVariant,
+    primary = DeepGreenSoft,
+    onPrimary = DeepGreen,
+    primaryContainer = DeepGreenNight,
+    onPrimaryContainer = DeepGreenSoft,
+    secondary = MutedGoldSoft,
+    onSecondary = DarkInk,
+    background = NightPaper,
+    onBackground = NightInk,
+    surface = NightPaper,
+    onSurface = NightInk,
+    surfaceVariant = NightPaperRaised,
+    onSurfaceVariant = NightInkMuted,
+    outline = OutlineSand,
 )
 
 /**

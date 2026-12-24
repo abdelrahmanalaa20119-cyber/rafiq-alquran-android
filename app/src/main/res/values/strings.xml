@@ -1,11 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">رفيق القرآن</string>
-    <string name="foundation_message">تم تجهيز الأساس التقني للتطبيق. هذه نسخة تأسيسية للمرحلة الثانية.</string>
+
     <string name="startup_checking">جارٍ التحقق من سلامة بياناتك…</string>
     <string name="startup_recovering">جارٍ إكمال استعادة سابقة لبياناتك…</string>
     <string name="startup_blocked_title">تعذّر إكمال استعادة البيانات</string>
     <string name="startup_blocked_recovery">لم يُفتح التطبيق لأن هناك عملية استعادة لم تكتمل. بياناتك السابقة محفوظة، ويمكنك إعادة المحاولة.</string>
     <string name="startup_blocked_journal">لم يُفتح التطبيق لأن سجل الاستعادة غير قابل للقراءة. لن يُحذف السجل تلقائيًا، وبياناتك الحالية لم تُمس.</string>
     <string name="startup_retry">إعادة المحاولة</string>
+
+    <string name="quran_loading">جارٍ فتح المصحف…</string>
+    <string name="quran_load_failed">تعذّر فتح نص المصحف من نسخة التطبيق. أعد المحاولة.</string>
+    <string name="quran_load_retry">إعادة المحاولة</string>
+
+    <string name="home_subtitle">اقرأ القرآن كاملًا دون اتصال بالإنترنت.</string>
+    <string name="home_start_from_fatiha">ابدأ القراءة من سورة الفاتحة</string>
+    <string name="home_bookmarks">المحفوظات</string>
+    <string name="home_continue_title">متابعة القراءة</string>
+    <string name="home_continue_ayah">الآية %1$s</string>
+    <string name="home_continue_action">متابعة القراءة</string>
+    <string name="home_filter_hint">ابحث باسم السورة أو رقمها</string>
+    <string name="home_filter_empty">لا توجد سورة مطابقة لهذا البحث.</string>
+    <string name="home_surah_meta">%1$s · %2$s آية</string>
+
+    <string name="revelation_meccan">مكية</string>
+    <string name="revelation_medinan">مدنية</string>
+
+    <string name="reader_back">العودة إلى الفهرس</string>
+    <string name="reader_position_summary">السورة رقم %1$s</string>
+    <string name="reader_surah_meta">%1$s · %2$s آية · ترتيب النزول %3$s</string>
+    <string name="ayah_bookmark_add">حفظ الآية</string>
+    <string name="ayah_bookmark_remove">إزالة الحفظ</string>
+
+    <string name="bookmarks_title">المحفوظات</string>
+    <string name="bookmarks_back">العودة إلى الفهرس</string>
+    <string name="bookmarks_empty">لا توجد آيات محفوظة بعد. افتح أي سورة واضغط أيقونة الحفظ بجانب الآية.</string>
+    <string name="bookmarks_row_title">%1$s · الآية %2$s</string>
+    <string name="bookmarks_remove">إزالة</string>
 </resources>

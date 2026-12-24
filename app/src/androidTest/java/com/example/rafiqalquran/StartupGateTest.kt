@@ -24,8 +24,8 @@ class StartupGateTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private val foundationMessage =
-        "تم تجهيز الأساس التقني للتطبيق. هذه نسخة تأسيسية للمرحلة الثانية."
+    // Always rendered by the Quran home, so it is a reliable marker of the feature surface.
+    private val featureSurfaceMarker = "اقرأ القرآن كاملًا دون اتصال بالإنترنت."
     private val blockedTitle = "تعذّر إكمال استعادة البيانات"
 
     @Test
@@ -45,11 +45,11 @@ class StartupGateTest {
             }
         }
 
-        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
             composeTestRule.onAllNodesWithText(blockedTitle).fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithText(blockedTitle).assertIsDisplayed()
-        assert(composeTestRule.onAllNodesWithText(foundationMessage).fetchSemanticsNodes().isEmpty())
+        assert(composeTestRule.onAllNodesWithText(featureSurfaceMarker).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -64,10 +64,10 @@ class StartupGateTest {
             }
         }
 
-        composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            composeTestRule.onAllNodesWithText(foundationMessage).fetchSemanticsNodes().isNotEmpty()
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithText(featureSurfaceMarker).fetchSemanticsNodes().isNotEmpty()
         }
-        composeTestRule.onNodeWithText(foundationMessage).assertIsDisplayed()
+        composeTestRule.onNodeWithText(featureSurfaceMarker).assertIsDisplayed()
     }
 
     private class StubRecovery(

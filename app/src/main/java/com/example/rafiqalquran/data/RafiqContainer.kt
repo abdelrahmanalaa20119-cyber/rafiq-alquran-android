@@ -1,0 +1,55 @@
+package com.example.rafiqalquran.data
+
+import android.content.Context
+import com.example.rafiqalquran.data.local.RafiqDatabaseProvider
+import com.example.rafiqalquran.data.quran.QuranContentRepository
+import com.example.rafiqalquran.data.repository.BookmarkRepository
+import com.example.rafiqalquran.data.repository.DefaultBookmarkRepository
+import com.example.rafiqalquran.data.repository.DefaultReadingProgressRepository
+import com.example.rafiqalquran.data.repository.ReadingProgressRepository
+
+/**
+ * The repositories the app runs on, built once and shared.
+ *
+ * The database comes from [RafiqDatabaseProvider], so the process keeps a single connection pool,
+ * and the Quran repository keeps its parsed corpus, so rotating the screen does not re-parse the
+ * assets.
+ */
+class RafiqContainer(
+    val quran: QuranContentRepository,
+    val readingProgress: ReadingProgressRepository,
+    val bookmarks: BookmarkRepository,
+) {
+
+    companion object {
+
+        fun from(context: Context): RafiqContainer {
+            val application = context.applicationContext
+            val database = RafiqDatabaseProvider.get(application)
+            return RafiqContainer(
+                quran = QuranContentRepository.from(application),
+                readingProgress = DefaultReadingProgressRepository(database.readingProgressDao()),
+                bookmarks = DefaultBookmarkRepository(database.bookmarkDao()),
+            )
+        }
+    }
+}
+
+/** Process-wide [RafiqContainer], so screens never build a second database or a second corpus. */
+object RafiqContainerProvider {
+
+    @Volatile
+    private var instance: RafiqContainer? = null
+
+    fun get(context: Context): RafiqContainer {
+        instance?.let { return it }
+        return synchronized(this) {
+            instance ?: RafiqContainer.from(context).also { instance = it }
+        }
+    }
+
+    /** Forgets the shared container. Intended for tests. */
+    fun reset() {
+        synchronized(this) { instance = null }
+    }
+}

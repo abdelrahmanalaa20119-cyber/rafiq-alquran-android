@@ -2,22 +2,18 @@ package com.example.rafiqalquran.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Brand palette. Deep green reads as the primary identity colour, gold is the accent.
-val EmeraldGreen = Color(0xFF0F3D2E)
-val EmeraldGreenLight = Color(0xFF9CD3B4)
-val EmeraldContainer = Color(0xFFC9E9D5)
-val EmeraldContainerDark = Color(0xFF00522F)
-val EmeraldOnContainer = Color(0xFF00210F)
-val EmeraldOnContainerDark = Color(0xFFB8F0CE)
-
-val DesertGold = Color(0xFF8A6A1F)
-val DesertGoldLight = Color(0xFFE0C27A)
-
-val SandSurface = Color(0xFFFBFDF8)
-val InkOnSurface = Color(0xFF191C19)
-val SandSurfaceVariant = Color(0xFFDDE5DC)
-val InkOnSurfaceVariant = Color(0xFF414941)
-
-val NightSurface = Color(0xFF111411)
-val NightOnSurface = Color(0xFFE1E3DE)
-val NightOnSurfaceVariant = Color(0xFFC1C9C0)
+// Brand palette: warm sand paper, deep green ink, muted gold accent.
+val WarmSand = Color(0xFFF4EBDD)
+val WarmSandDeep = Color(0xFFE7DCC9)
+val DeepGreen = Color(0xFF173D32)
+val DeepGreenSoft = Color(0xFFDCE8E1)
+val DeepGreenNight = Color(0xFF1F4A3D)
+val MutedGold = Color(0xFFB59659)
+val MutedGoldSoft = Color(0xFFD3B87E)
+val DarkInk = Color(0xFF292923)
+val InkMuted = Color(0xFF5A564B)
+val NightPaper = Color(0xFF14140F)
+val NightPaperRaised = Color(0xFF2A2A24)
+val NightInk = Color(0xFFEFE7D8)
+val NightInkMuted = Color(0xFFC9C2B2)
+val OutlineSand = Color(0xFF8C8577)
