@@ -4,18 +4,26 @@ Repository knowledge for agents working on Rafiq Al-Quran. Keep it short and fac
 
 ## Toolchain
 
-The container does not have a JDK or Android SDK preinstalled. A working setup:
+The container does not have a JDK or Android SDK preinstalled, and a container reset wipes them.
+A working setup:
 
 ```bash
-# JDK 21 -> /opt/jdk21, Android SDK -> /opt/android-sdk (platform 37, build-tools 37.0.0)
-export JAVA_HOME=/opt/jdk21 ANDROID_HOME=/opt/android-sdk PATH=/opt/jdk21/bin:$PATH
+sudo apt-get install -y openjdk-21-jdk-headless          # -> /usr/lib/jvm/java-21-openjdk-amd64
+# command-line tools -> /opt/android-sdk/cmdline-tools/latest (unzip with python3: no unzip binary)
+sdkmanager --sdk_root=/opt/android-sdk "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=/opt/android-sdk
+export PATH=$JAVA_HOME/bin:/opt/android-sdk/cmdline-tools/latest/bin:$PATH
 ```
+
+The platform package is `platforms;android-37.2`, not `platforms;android-37`; the older
+`cmdline-tools` build cannot see it at all. There is no `/dev/kvm` here, so no emulator runs: the
+instrumented suite compiles but cannot be executed.
 
 ## Build and test
 
 ```bash
 ./gradlew clean assembleDebug
-./gradlew testDebugUnitTest --rerun-tasks      # 167 tests, JUnit 4 + Robolectric
+./gradlew testDebugUnitTest --rerun-tasks      # whole JVM suite, JUnit 4 + Robolectric
 ./gradlew lintDebug                            # currently 0 errors, 1 pre-existing warning
 ./gradlew assembleDebugAndroidTest
 ```
@@ -41,6 +49,34 @@ These are load-bearing; the tests enforce them.
 - Boundaries (pages, juz, quarters, manzils, rukus, sajdahs) come from the metadata and must tile
   the corpus; the loader rejects anything else. Do not hardcode them.
 - The Quran is never written to Room. `UserDataSchemaUnchangedTest` guards the Phase 3 schema.
+
+## Reading experience (Phase 4C)
+
+- One `RafiqContainer` (`RafiqContainerProvider`) owns the database, the repositories and the parsed
+  corpus. Never build a second `RafiqDatabase` or a second `QuranContentRepository`: the corpus takes
+  ~1 s to parse and is cached per instance.
+- `QuranReadingSession` is the whole reading workflow with no Compose types, so it is unit-tested
+  against the real corpus and a real in-memory Room database (`QuranReadingSessionTest`).
+- Positions are stored as `contentSourceId = QuranCanonical.CONTENT_SOURCE_ID`,
+  `locationType = "ayah"`, `locationId = "surah:ayah"` via `AyahLocation`. Decode **and** validate
+  against the loaded corpus before navigating; an unresolvable record is kept, never rewritten.
+- Progress is written once the list settles (`snapshotFlow` + `collectLatest` + delay), not per frame.
+- Navigation is a `rememberSaveable` route enum plus `BackHandler`. No Navigation Compose dependency:
+  adding one for three screens would buy nothing.
+- All interface text lives in `res/values/strings.xml`; `AppResourcesTest` enforces the keys.
+- **Gold has two roles.** `secondary` (#B59659) is decorative only: 2.38:1 on sand, 2.07:1 on the
+  sand-deep badge, so it may fill shapes but never carry text. `tertiary` is the readable gold
+  (`GoldInk` #74591F light, `MutedGoldSoft` dark) and is what every gold glyph uses. `RafiqContrastTest`
+  measures both schemes and fails if a text pair drops below AA.
+- Navigation lives in `QuranNavigationState`, a plain value class with a `listSaver`. The reader
+  returns to whichever screen opened it, so a bookmark goes back to the bookmark list while a surah
+  opened from the index goes home. Keep both paths covered by `QuranNavigationStateTest`.
+- Search folds Arabic-Indic and Persian digits onto ASCII (`normalizeDigits`) for the query only;
+  displayed names are never rewritten.
+- Icons are local vector drawables (`ic_bookmark_*`, `ic_arrow_back` with `autoMirrored`).
+  `material-icons-core` is not on the classpath, so `Icons.Filled.*` will not compile.
+- The reader renders ayahs from `QuranContentRepository` only, with `openingOf(surah)` for the
+  display-only Basmala. No page images: there is still no verified 1441 page map.
 
 ## Two page systems: Tanzil metadata vs KFGQPC 1441
 

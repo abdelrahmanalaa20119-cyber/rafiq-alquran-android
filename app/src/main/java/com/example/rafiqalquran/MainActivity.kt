@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.rafiqalquran.data.RafiqContainerProvider
 import com.example.rafiqalquran.data.backup.BackupRestorer
 import com.example.rafiqalquran.data.backup.RestoreJournalFactory
 import com.example.rafiqalquran.data.local.RafiqDatabaseProvider
@@ -25,9 +26,11 @@ class MainActivity : ComponentActivity() {
             ),
         )
 
+        val container = RafiqContainerProvider.get(this)
+
         setContent {
             RafiqAlQuranTheme {
-                RafiqApp(startupCoordinator = startupCoordinator)
+                RafiqApp(startupCoordinator = startupCoordinator, container = container)
             }
         }
     }

@@ -21,6 +21,17 @@ object QuranCanonical {
 
     /** The Basmala is taken verbatim from this verse rather than being authored by the app. */
     val BASMALA_SOURCE = QuranReference(1, 1)
+
+    /**
+     * Stable identity of the bundled edition, stored as the content source of every user record.
+     *
+     * Changing this value silently orphans saved progress and bookmarks, so it must only change
+     * when the bundled text itself changes.
+     */
+    const val CONTENT_SOURCE_ID = "quran:tanzil:uthmani:v1.1"
+
+    /** Location type of a verse position inside [CONTENT_SOURCE_ID]. */
+    const val LOCATION_TYPE_AYAH = "ayah"
 }
 
 /** Thrown when the bundled Quran assets are missing, malformed or inconsistent. */

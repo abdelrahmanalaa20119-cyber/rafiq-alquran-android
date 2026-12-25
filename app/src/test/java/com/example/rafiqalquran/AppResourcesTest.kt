@@ -1,5 +1,6 @@
 package com.example.rafiqalquran
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -27,11 +28,28 @@ class AppResourcesTest {
     }
 
     @Test
-    fun foundationMessageIsDefined() {
+    fun readingInterfaceStringsAreDefinedInArabic() {
         val xml = stringsXml.readText()
 
-        assertTrue(
-            "strings.xml must declare foundation_message",
+        // Every visible action of the reading experience must have an Arabic string resource.
+        listOf(
+            "home_start_from_fatiha",
+            "home_continue_action",
+            "home_bookmarks",
+            "home_filter_hint",
+            "reader_back",
+            "ayah_bookmark_add",
+            "ayah_bookmark_remove",
+            "bookmarks_title",
+            "bookmarks_empty",
+            "bookmarks_remove",
+            "quran_loading",
+            "quran_load_failed",
+        ).forEach { name ->
+            assertTrue("strings.xml must declare $name", xml.contains("name=\"$name\""))
+        }
+        assertFalse(
+            "the Phase 2 placeholder message must not survive the real reading screen",
             xml.contains("name=\"foundation_message\""),
         )
     }

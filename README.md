@@ -4,13 +4,15 @@ Rafiq Al-Quran (رفيق القرآن) – A premium Islamic Android application
 
 ## Project status
 
-**Phase 4B — canonical Quran core data.**
+**Phase 4C — first Quran reading experience.**
 
-The repository contains the buildable application skeleton, the local data layer (Room for user
-data, DataStore for preferences, encrypted backup/restore, encrypted restore journal) and, since
-Phase 4B, the canonical Quran content: the Tanzil Uthmani text, the Tanzil structural metadata and
-the Amiri Quran font, served read-only from packaged assets. There is still no reader UI, no search,
-no tafsir, no audio, no prayer times and no notifications.
+The app now opens on a Quran home screen, lists all 114 surahs, reads any surah as its real ayahs,
+bookmarks individual ayahs and resumes from the last saved position. Everything it shows comes from
+the canonical Tanzil Uthmani text and metadata packaged in Phase 4B, read through
+`QuranContentRepository`; positions and bookmarks live in the Phase 3 Room schema.
+
+Still absent: mushaf page images, search, tafsir, audio, prayer times, notifications, accounts and
+sync.
 
 ## Technology stack
 
@@ -67,6 +69,7 @@ Minimum supported Android version: **Android 8.0 (API 26)**.
 │       │   │   │   └── repository/            # repositories over DAOs and DataStore
 │       │   │   ├── startup/                   # startup recovery state machine
 │       │   │   └── ui/
+│       │   │       ├── quran/                 # home, surah reader, bookmarks, reading session
 │       │   │       ├── startup/               # startup gate screens
 │       │   │       └── theme/
 │       │   ├── assets/
@@ -212,6 +215,66 @@ Therefore `TanzilMetadataPage` must never be used to pick a KFGQPC page image. T
   a public repository, and offline audio has conditions (user-initiated downloads, private storage,
   no re-export, attribution, sync at least every seven days) that belong to the audio phase.
 
+## Reading experience
+
+### Screens
+
+| Screen | What it does |
+| --- | --- |
+| Quran home | Title, "continue reading" card (or a start-from-Al-Fatiha button), bookmark entry, local name filter (accepts Western, Arabic-Indic and Persian digits) and the index of all 114 surahs with their Arabic name, revelation type and ayah count |
+| Surah reader | Surah name and metadata, the display-only Basmala where the policy calls for it, and one lazy item per ayah in the bundled Amiri Quran font, each with its number and a bookmark toggle |
+| Bookmarks | Every saved ayah of this edition, opened at its exact verse, removable from the list |
+
+Reading is continuous vertical scrolling. It is deliberately **not** the 604-page Madinah Mushaf
+layout: no verified KFGQPC 1441 page map exists, so no page images and no page boundaries are shown.
+
+### Colour and contrast
+
+Gold serves two roles, because one value cannot do both jobs on a sand background:
+
+| Token | Value (light) | Use | Contrast |
+| --- | --- | --- | --- |
+| `secondary` | `#B59659` | Decorative accent bar only | 2.38:1 on sand — never text |
+| `tertiary` | `#74591F` | Surah numbers, ayah numbers, Basmala, bookmark icon | 5.57:1 on sand, 4.85:1 on the sand-deep badge |
+| `onSurface` | `#292923` | Ayah text | 12.4:1 |
+
+Dark theme keeps the soft gold `#D3B87E` for both roles (9.61:1 on the night surface). `RafiqContrastTest`
+computes WCAG ratios from the shipped `ColorScheme` values, so a palette edit that breaks AA fails the build.
+
+### Where the content comes from
+
+Every verse, name, count, revelation type and Basmala is read from `QuranContentRepository` at
+runtime; nothing is copied into Kotlin, Room or string resources. The reader calls
+`QuranContent.openingOf(surah)` for the opening, which returns the Basmala taken verbatim from 1:1
+and only for display. Surah 1 and surah 9 get no separate Basmala, and the Basmala is never counted
+as a verse.
+
+### Positions and bookmarks
+
+| Value | Stored as |
+| --- | --- |
+| Content source | `quran:tanzil:uthmani:v1.1` (`QuranCanonical.CONTENT_SOURCE_ID`) |
+| Location type | `ayah` |
+| Location id | `surah:ayah`, encoded and decoded by `AyahLocation` |
+
+A stored position is decoded and then checked against the loaded corpus before it is used. If it
+cannot be resolved — a malformed value, another source, another location type, or a verse this
+edition does not have — the app falls back to the top of the index and **keeps the record**; it never
+rewrites user data to make it fit.
+
+The reader writes the position of the first visible ayah once the list stops moving, and only when
+that ayah differs from the last one written, so scrolling does not hammer the database. Bookmarks
+reuse `BookmarkRepository`, whose unique index refuses duplicates.
+
+### Navigation and state
+
+Three screens, one `rememberSaveable` state object (`QuranNavigationState`) plus `BackHandler`: no
+Navigation Compose dependency. The reader remembers which screen opened it, so back from a bookmark
+returns to the bookmark list while back from a surah opened in the index returns home.
+`QuranReadingSession` holds the reading workflow with no Compose types and is unit-tested against the
+real corpus and a real in-memory Room database. The corpus is loaded off the main thread by
+`QuranContentRepository` and cached in the shared `RafiqContainer`.
+
 ## Startup recovery
 
 `MainActivity` builds a `StartupRecoveryCoordinator` before it composes any screen, and
@@ -334,7 +397,7 @@ set `sdk.dir` in `local.properties`.
 ./gradlew :app:connectedDebugAndroidTest   # needs a device or emulator
 ```
 
-Current local test suite: **107 tests, 0 failures, 0 skipped** (all executed, not cached).
+Current local test suite: **205 tests, 0 failures, 0 skipped** (all executed, not cached).
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -349,8 +412,20 @@ Current local test suite: **107 tests, 0 failures, 0 skipped** (all executed, no
 | `BackupIntegrityTest` | 12 | duplicate ids/targets/keys, invalid time zones and dates, future timestamps, oversized payloads, no logging, no user content in messages |
 | `BackupKdfCostTest` | 2 | measured cost of the reviewed work factor, accepted range |
 | `BackupConfigurationTest` | 7 | auto backup disabled, cloud/D2D/legacy exclusions, no incomplete cross-platform section, rule files parse, requested permissions |
+| `AmiriQuranFontTest` | 5 | bundled font and licence present, font actually contains Quran glyphs, asset paths |
+| `QuranTextIntegrityTest` | 12 | pinned text hash, 6,236 verses, contiguous surahs, codepoint-level text spot checks, no normalisation |
+| `QuranMetadataIntegrityTest` | 11 | surah/juz/hizb/manzil/ruku/sajdah counts, boundaries tile the corpus, Tanzil page spans |
+| `QuranSourceIntegrityTest` | 6 | pinned hashes of text, metadata, font and licence, provenance manifest present |
+| `QuranContentRepositoryTest` | 7 | single load, concurrent callers share it, canonical totals, lookup and page resolution |
+| `QuranImmutabilityTest` | 5 | handed-out lists are unmodifiable copies, no write path |
+| `QuranXmlParserSecurityTest` | 11 | fail-closed parsing, DOCTYPE and entity rejection, external entities never resolved |
+| `QuranBasmalaTest` | 11 | Basmala is display-only, taken from 1:1, absent for surahs 1 and 9, never counted |
+| `UserDataSchemaUnchangedTest` | 3 | Room schema stays at version 1 with the same tables and indices |
+| `AyahLocationTest` | 4 | `surah:ayah` round-trips exactly, malformed values rejected, verses validated against the corpus |
+| `QuranHomeFilterTest` | 6 | local index filter by Arabic name, transliteration, English name and number |
+| `QuranReadingSessionTest` | 17 | 114-surah index, surah selection, first/last ayahs, Basmala policy, canonical text, save/restore, invalid positions kept, per-source scoping, bookmark add/list/open/remove, duplicate refusal |
 
-Instrumented tests (`RafiqAppTest`, `StartupGateTest`, `RafiqDatabaseInstrumentedTest`) are compiled
+Instrumented tests (`QuranReaderTest`, `StartupGateTest`, `RafiqDatabaseInstrumentedTest`) are compiled
 by `assembleDebugAndroidTest` but not executed here: this environment has no device, no emulator and
 no KVM.
 
@@ -370,7 +445,6 @@ release or store submission.
 
 ## Foundation notes
 
-- The starter screen is intentionally minimal; it is not the final home screen.
 - Arabic RTL layout is enabled via `android:supportsRtl="true"`, and the application root
   sets the layout direction to RTL for this Arabic-first product.
 - Light and dark colour schemes follow the system theme by default; `ThemeMode` in the settings
@@ -379,8 +453,8 @@ release or store submission.
 
 ## Known limitations
 
-- No Quran reader UI, search, tafsir or audio exists yet. Quran text, metadata and one font are
-  packaged, but nothing renders them.
+- No search, tafsir, audio or prayer times exist yet. The reader shows one surah at a time; there is
+  no whole-mushaf view, no juz view and no cross-surah navigation yet.
 - No mushaf page images are packaged: the raster-derivative permission is still open, so the reader
   cannot show page images yet.
 - The page numbering comes from Tanzil and differs from the 1441 printed edition on a small number
@@ -388,9 +462,13 @@ release or store submission.
 - The Amiri font is the only bundled Quran font; the KFGQPC Hafs font waits on written permission.
 - No network layer, no connectivity detection and no synchronisation: the app performs no network
   calls at all today.
-- No notification, alarm or background scheduling code, and no permissions for them.
-- No dependency injection framework; `RafiqDatabaseProvider`, `SettingsDataStoreProvider` and
-  `RestoreJournalFactory` are the only provisioning points.
+- No notification, alarm or background scheduling code, and no permissions for them. The manifest
+  still declares no permissions at all.
+- No dependency injection framework; `RafiqDatabaseProvider`, `RafiqContainerProvider`,
+  `SettingsDataStoreProvider` and `RestoreJournalFactory` are the only provisioning points.
+- The Compose screens themselves are only covered by instrumented tests, which cannot run in this
+  container (no KVM, no emulator). Everything below them — corpus access, position encoding, progress
+  and bookmark workflows — is covered by JVM tests against the real assets and a real Room database.
 - The Keystore-backed journal key cannot be exercised in a JVM unit test: tests use the real
   AES-GCM cipher with an in-memory key, so the encryption, format and failure paths are covered but
   the Keystore provisioning itself is only exercised on a device.
