@@ -34,21 +34,31 @@ class KfgqpcPageIndexTest {
     @Test
     fun indexIsThePublishedValidatedArtifact() {
         assertEquals(
-            "743d31a835e2d29e1a3a742d4c8eeb056d3474d386b2bc49708006c44cd3e75c",
+            "9be998a984cb350483169a28b4b0826008d16717cf77ffbac110f0fe3e5b0267",
             QuranTestAssets.sha256(KfgqpcEdition.PAGE_INDEX_ASSET_PATH),
         )
     }
 
     @Test
-    fun editionDescriptorPinsTheVerifiedArchive() {
+    fun editionDescriptorPinsTheVerifiedArchives() {
         assertEquals("kfgqpc:1441:hafs", KfgqpcEdition.ID)
         assertEquals(604, KfgqpcEdition.PAGE_COUNT)
         assertEquals(6236, KfgqpcEdition.AYAH_COUNT)
-        assertEquals(466_430_736L, KfgqpcEdition.SOURCE_ARCHIVE_BYTES)
+        // Official direct download (matches assets/quran/SOURCE.txt's C2FA8D93).
+        assertEquals("1441-mushaf-hafs-ai.zip", KfgqpcEdition.OFFICIAL_ARCHIVE)
+        assertEquals(443_825_492L, KfgqpcEdition.OFFICIAL_ARCHIVE_BYTES)
+        assertEquals(
+            "c2fa8d93a7c4f689b58eb32756e1ae56cd1b7ce4826f63e09723be8b092224fb",
+            KfgqpcEdition.OFFICIAL_ARCHIVE_SHA256,
+        )
+        // quran.ws mirror container of the same 604 pages.
+        assertEquals("1441-AI-hafs.zip", KfgqpcEdition.MIRROR_ARCHIVE)
+        assertEquals(466_430_736L, KfgqpcEdition.MIRROR_ARCHIVE_BYTES)
         assertEquals(
             "280c5d71ca16aaeeb3a343be1b92c76fa6df71d0671e202c026fde12402d9eef",
-            KfgqpcEdition.SOURCE_ARCHIVE_SHA256,
+            KfgqpcEdition.MIRROR_ARCHIVE_SHA256,
         )
+        assertTrue(KfgqpcEdition.PAGE_FILES_IDENTICAL_ACROSS_ARCHIVES)
     }
 
     @Test
@@ -75,8 +85,8 @@ class KfgqpcPageIndexTest {
             assertEquals(expectedOrdinal, content.ordinalOf(page.firstAyah))
             val lastOrdinal = content.ordinalOf(page.lastAyah)!!
             assertEquals(lastOrdinal - expectedOrdinal + 1, page.ayahCount)
-            assertEquals(page, index.pageOf(page.firstAyah))
-            assertEquals(page, index.pageOf(page.lastAyah))
+            assertEquals(page, index.pageOf(content, page.firstAyah))
+            assertEquals(page, index.pageOf(content, page.lastAyah))
             expectedOrdinal = lastOrdinal + 1
         }
         assertEquals(6237, expectedOrdinal)
@@ -119,12 +129,12 @@ class KfgqpcPageIndexTest {
     @Test
     fun knownBoundaryDiscrepanciesAreEncoded() {
         // Page 145 begins at 6:131 in the 1441 edition.
-        assertEquals(145, index.pageNumberOf(QuranReference(6, 131)))
+        assertEquals(145, index.pageNumberOf(content, QuranReference(6, 131)))
         // Page 591 holds 86:1 through 87:10.
-        assertEquals(591, index.pageNumberOf(QuranReference(86, 1)))
-        assertEquals(591, index.pageNumberOf(QuranReference(86, 17)))
-        assertEquals(591, index.pageNumberOf(QuranReference(87, 1)))
-        assertEquals(591, index.pageNumberOf(QuranReference(87, 10)))
+        assertEquals(591, index.pageNumberOf(content, QuranReference(86, 1)))
+        assertEquals(591, index.pageNumberOf(content, QuranReference(86, 17)))
+        assertEquals(591, index.pageNumberOf(content, QuranReference(87, 1)))
+        assertEquals(591, index.pageNumberOf(content, QuranReference(87, 10)))
     }
 
     @Test
@@ -141,8 +151,8 @@ class KfgqpcPageIndexTest {
         // on to 87:15, whereas KFGQPC page 591 ends at 87:10 and 87:11 begins page 592.
         assertEquals(591, content.tanzilMetadataPageOf(QuranReference(87, 11))!!.index)
         assertEquals(591, content.tanzilMetadataPageOf(QuranReference(87, 15))!!.index)
-        assertEquals(592, index.pageNumberOf(QuranReference(87, 11)))
-        assertEquals(592, index.pageNumberOf(QuranReference(87, 15)))
+        assertEquals(592, index.pageNumberOf(content, QuranReference(87, 11)))
+        assertEquals(592, index.pageNumberOf(content, QuranReference(87, 15)))
     }
 
     @Test
@@ -151,7 +161,7 @@ class KfgqpcPageIndexTest {
         var transitionOpenings = 0
         for (surah in 1..114) {
             val opening = QuranReference(surah, 1)
-            val page = index.pageOf(opening) ?: error("surah $surah has no page")
+            val page = index.pageOf(content, opening) ?: error("surah $surah has no page")
             val isStart = page.firstAyah == opening
             val isTransition = page.surahTransitions.contains(opening)
             assertTrue("$opening is neither a page start nor a transition", isStart || isTransition)
@@ -167,10 +177,88 @@ class KfgqpcPageIndexTest {
     fun outOfRangeLookupsReturnNull() {
         assertNull(index.page(0))
         assertNull(index.page(605))
-        assertNull(index.pageOf(QuranReference(1, 8)))
-        assertNull(index.pageOf(QuranReference(115, 1)))
-        assertNull(index.pageOf(QuranReference(0, 1)))
-        assertNull(index.pageNumberOf(QuranReference(2, 287)))
+        assertNull(index.pageOf(content, QuranReference(1, 8)))
+        assertNull(index.pageOf(content, QuranReference(115, 1)))
+        assertNull(index.pageOf(content, QuranReference(0, 1)))
+        assertNull(index.pageNumberOf(content, QuranReference(2, 287)))
+    }
+
+    @Test
+    fun nonexistentAyahAtSurahEndNeverResolvesToAPage() {
+        // Regression: page 591 spans 86:1..87:10, so a naive lexicographic interval test wrongly
+        // assigned the nonexistent 86:18 (surah 86 has only 17 ayahs) to page 591.
+        assertNull(index.pageOf(content, QuranReference(86, 18)))
+        assertNull(index.pageNumberOf(content, QuranReference(86, 18)))
+        assertFalse(index.page(591)!!.beginsOnPage(content, QuranReference(86, 18)))
+        // Regression: page 604 spans 112:1..114:6, so a naive interval test wrongly assigned the
+        // nonexistent 112:5 (Al-Ikhlas has only 4 ayahs) to page 604.
+        assertNull(index.pageOf(content, QuranReference(112, 5)))
+        assertNull(index.pageNumberOf(content, QuranReference(112, 5)))
+        assertFalse(index.page(604)!!.beginsOnPage(content, QuranReference(112, 5)))
+    }
+
+    @Test
+    fun noAyahPastTheEndOfAnySurahResolvesToAPage() {
+        // The invariant behind the two regressions above, checked across all 114 surahs.
+        for (surah in content.surahs) {
+            val firstInvalid = QuranReference(surah.index, surah.ayahCount + 1)
+            assertNull("$firstInvalid must not resolve to a page", index.pageOf(content, firstInvalid))
+        }
+    }
+
+    @Test
+    fun validReferencesOnTransitionPagesStillResolve() {
+        // Page 591 = 86:1..87:10, crossing 86->87.
+        listOf(
+            QuranReference(86, 1), QuranReference(86, 17),
+            QuranReference(87, 1), QuranReference(87, 10),
+        ).forEach { ref ->
+            assertEquals(591, index.pageNumberOf(content, ref))
+            assertTrue("$ref must begin on page 591", index.page(591)!!.beginsOnPage(content, ref))
+        }
+        // Page 604 = 112:1..114:6, crossing 112->113->114.
+        listOf(
+            QuranReference(112, 1), QuranReference(112, 4),
+            QuranReference(113, 1), QuranReference(113, 5),
+            QuranReference(114, 1), QuranReference(114, 6),
+        ).forEach { ref ->
+            assertEquals(604, index.pageNumberOf(content, ref))
+            assertTrue("$ref must begin on page 604", index.page(604)!!.beginsOnPage(content, ref))
+        }
+    }
+
+    @Test
+    fun invalidSurahAndAyahValuesReturnNull() {
+        assertNull(index.pageOf(content, QuranReference(0, 1)))
+        assertNull(index.pageOf(content, QuranReference(115, 1)))
+        assertNull(index.pageOf(content, QuranReference(1, 0)))
+        assertNull(index.pageOf(content, QuranReference(1, -1)))
+        // In range but nonexistent in the corpus:
+        assertNull(index.pageOf(content, QuranReference(1, 8)))
+        assertNull(index.pageOf(content, QuranReference(2, 287)))
+    }
+
+    @Test
+    fun corpusAwareLookupAndBeginsOnPageMatchEveryOwnedAyah() {
+        var seen = 0
+        index.pages.forEach { page ->
+            val startOrdinal = content.ordinalOf(page.firstAyah)!!
+            val endOrdinal = content.ordinalOf(page.lastAyah)!!
+            for (ordinal in startOrdinal..endOrdinal) {
+                val reference = content.referenceAt(ordinal)!!
+                assertEquals(
+                    "$reference should resolve to page ${page.page}",
+                    page,
+                    index.pageOf(content, reference),
+                )
+                assertTrue(
+                    "$reference should begin on page ${page.page}",
+                    page.beginsOnPage(content, reference),
+                )
+                seen++
+            }
+        }
+        assertEquals(6236, seen)
     }
 
     @Test
@@ -180,17 +268,70 @@ class KfgqpcPageIndexTest {
         }
     }
 
+    private fun uniformPages(): List<MadinahPage> = (1..604).map { number ->
+        MadinahPage(
+            page = number,
+            firstAyah = QuranReference(1, 1),
+            lastAyah = QuranReference(1, 1),
+            ayahCount = 1,
+            continuesFromPreviousPage = false,
+            surahTransitions = emptyList(),
+        )
+    }
+
+    @Test
+    fun pageIndexRejectsStructurallyInvalidPages() {
+        val good = uniformPages()
+        // Wrong page count.
+        assertThrows(QuranContentException::class.java) { KfgqpcPageIndex(good.dropLast(1)) }
+        // Pages out of order (labels swapped).
+        val swapped = good.toMutableList().also {
+            it[0] = it[0].copy(page = 2)
+            it[1] = it[1].copy(page = 1)
+        }
+        assertThrows(QuranContentException::class.java) { KfgqpcPageIndex(swapped) }
+        // Overlapping pages: page 2 starts at or before page 1's last ayah.
+        val overlap = good.toMutableList().also {
+            it[1] = it[1].copy(firstAyah = QuranReference(1, 1), lastAyah = QuranReference(1, 1))
+        }
+        assertThrows(QuranContentException::class.java) { KfgqpcPageIndex(overlap) }
+        // A "transition" that is not a surah-initial ayah (ayah 1).
+        val badTransition = good.toMutableList().also {
+            it[5] = it[5].copy(surahTransitions = listOf(QuranReference(2, 2)))
+        }
+        assertThrows(QuranContentException::class.java) { KfgqpcPageIndex(badTransition) }
+    }
+
     @Test
     fun parserIsFailClosed() {
         val good = QuranTestAssets.text(KfgqpcEdition.PAGE_INDEX_ASSET_PATH)
+        // Wrong edition id.
         assertThrows(QuranContentException::class.java) {
             KfgqpcPageIndexParser.parse(good.replace("\"kfgqpc:1441:hafs\"", "\"tanzil:pages\""))
         }
+        // Wrong declared page count.
         assertThrows(QuranContentException::class.java) {
             KfgqpcPageIndexParser.parse(good.replace("\"pageCount\": 604", "\"pageCount\": 605"))
         }
+        // An invalid surah in a page reference (page 1's first ayah 1:1 -> 115:1).
+        assertThrows(QuranContentException::class.java) {
+            KfgqpcPageIndexParser.parse(
+                good.replace(
+                    "   \"first\": [\n    1,\n    1\n   ],",
+                    "   \"first\": [\n    115,\n    1\n   ],",
+                ),
+            )
+        }
+        // A missing required field on every page (count) must not parse into a partial index.
+        assertThrows(QuranContentException::class.java) {
+            KfgqpcPageIndexParser.parse(good.replace("\"count\":", "\"missingCount\":"))
+        }
+        // Malformed and truncated JSON.
         assertThrows(QuranContentException::class.java) {
             KfgqpcPageIndexParser.parse("{ this is not json }")
+        }
+        assertThrows(QuranContentException::class.java) {
+            KfgqpcPageIndexParser.parse(good.substring(0, good.length / 2))
         }
     }
 }

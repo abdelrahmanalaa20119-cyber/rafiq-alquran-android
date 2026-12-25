@@ -6,10 +6,18 @@
  "pageCount": 604,
  "ayahCount": 6236,
  "source": {
-  "archive": "1441-AI-hafs.zip",
-  "archiveBytes": 466430736,
-  "archiveSha256": "280c5d71ca16aaeeb3a343be1b92c76fa6df71d0671e202c026fde12402d9eef",
-  "archiveSha256Note": "verified against the official archive; assets/quran/SOURCE.txt records C2FA8D93A7C4F689B58EB32756E1AE56CD1B7CE4826F63E09723BE8B092224FB which was not reproducible (see tools/mushaf/KFGQPC_1441_HAFS.md)",
+  "official": {
+   "archive": "1441-mushaf-hafs-ai.zip",
+   "bytes": 443825492,
+   "sha256": "c2fa8d93a7c4f689b58eb32756e1ae56cd1b7ce4826f63e09723be8b092224fb"
+  },
+  "mirror": {
+   "archive": "1441-AI-hafs.zip",
+   "bytes": 466430736,
+   "sha256": "280c5d71ca16aaeeb3a343be1b92c76fa6df71d0671e202c026fde12402d9eef"
+  },
+  "pageFilesIdentical": true,
+  "note": "Two containers of the same 604 pages; all 604 .ai files are byte-identical (verified). assets/quran/SOURCE.txt's C2FA8D93 is the official direct download.",
   "mappingRepo": "quran-ws/quran-svg",
   "mappingCommit": "ad3dfc17a2853635e3ed566ebce9f6d3cad8d478",
   "mappingPath": "mushafs/hafs/kfqc/json",

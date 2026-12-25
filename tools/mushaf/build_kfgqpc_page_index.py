@@ -33,13 +33,17 @@ PAGE_COUNT = 604
 AYAH_COUNT = 6236
 SURAH_COUNT = 114
 
-# Verified facts about the official archive (see tools/mushaf/KFGQPC_1441_HAFS.md).
-SOURCE_ARCHIVE = "1441-AI-hafs.zip"
-SOURCE_ARCHIVE_BYTES = 466430736
-SOURCE_ARCHIVE_SHA256 = "280c5d71ca16aaeeb3a343be1b92c76fa6df71d0671e202c026fde12402d9eef"
-SOURCE_ARCHIVE_SHA256_RECORDED_IN_SOURCE_TXT = (
-    "C2FA8D93A7C4F689B58EB32756E1AE56CD1B7CE4826F63E09723BE8B092224FB"
-)
+# Verified facts about the two containers of the official archive (see
+# tools/mushaf/KFGQPC_1441_HAFS.md). The official direct download and the quran.ws / quran-svg
+# mirror hold byte-identical 604 pages; only the container differs (folder name and compression),
+# so the archive-level hashes differ while the artwork is the same.
+OFFICIAL_ARCHIVE = "1441-mushaf-hafs-ai.zip"
+OFFICIAL_ARCHIVE_BYTES = 443825492
+OFFICIAL_ARCHIVE_SHA256 = "c2fa8d93a7c4f689b58eb32756e1ae56cd1b7ce4826f63e09723be8b092224fb"
+MIRROR_ARCHIVE = "1441-AI-hafs.zip"
+MIRROR_ARCHIVE_BYTES = 466430736
+MIRROR_ARCHIVE_SHA256 = "280c5d71ca16aaeeb3a343be1b92c76fa6df71d0671e202c026fde12402d9eef"
+PAGE_FILES_IDENTICAL = True
 SOURCE_PUBLISHER = "King Fahd Glorious Qur'an Printing Complex (KFGQPC)"
 SOURCE_URL = "https://qurancomplex.gov.sa/mushaf-printing"
 
@@ -193,13 +197,20 @@ def main():
         "pageCount": PAGE_COUNT,
         "ayahCount": AYAH_COUNT,
         "source": {
-            "archive": SOURCE_ARCHIVE,
-            "archiveBytes": SOURCE_ARCHIVE_BYTES,
-            "archiveSha256": SOURCE_ARCHIVE_SHA256,
-            "archiveSha256Note": (
-                "verified against the official archive; assets/quran/SOURCE.txt records "
-                + SOURCE_ARCHIVE_SHA256_RECORDED_IN_SOURCE_TXT
-                + " which was not reproducible (see tools/mushaf/KFGQPC_1441_HAFS.md)"
+            "official": {
+                "archive": OFFICIAL_ARCHIVE,
+                "bytes": OFFICIAL_ARCHIVE_BYTES,
+                "sha256": OFFICIAL_ARCHIVE_SHA256,
+            },
+            "mirror": {
+                "archive": MIRROR_ARCHIVE,
+                "bytes": MIRROR_ARCHIVE_BYTES,
+                "sha256": MIRROR_ARCHIVE_SHA256,
+            },
+            "pageFilesIdentical": PAGE_FILES_IDENTICAL,
+            "note": (
+                "Two containers of the same 604 pages; all 604 .ai files are byte-identical "
+                "(verified). assets/quran/SOURCE.txt's C2FA8D93 is the official direct download."
             ),
             "mappingRepo": MAPPING_REPO,
             "mappingCommit": MAPPING_COMMIT,

@@ -60,28 +60,37 @@ class KfgqpcPageIndex internal constructor(pages: List<MadinahPage>) {
     /**
      * The page on which [reference] begins, or null when it is outside the corpus.
      *
-     * For this edition every printed page ends on an ayah boundary, so "begins" and "is printed"
-     * are the same page. The [firstAyah]/[lastAyah] comparison is inclusive and ordered.
+     * This is the only lookup callers get, and it is corpus-aware: it first proves [reference]
+     * exists in [content] (validating both surah and ayah), then binary-searches for the page whose
+     * first ayah is at or before the reference, taking the last such page. Because the pages tile
+     * the corpus, that page owns the reference.
+     *
+     * Lexicographic interval comparisons are *not* enough: page 591 spans 86:1..87:10, so an
+     * interval test would wrongly match the nonexistent 86:18 (surah 86 has 17 ayahs), and page
+     * 604 would match 112:5 (Al-Ikhlas has 4). Resolving the ordinal first means a reference that
+     * does not exist can never be assigned to a page.
      */
-    fun pageOf(reference: QuranReference): MadinahPage? {
-        if (reference.surah < 1 || reference.surah > QuranCanonical.SURAH_COUNT || reference.ayah < 1) {
-            return null
-        }
+    fun pageOf(content: QuranContent, reference: QuranReference): MadinahPage? {
+        val ordinal = content.ordinalOf(reference) ?: return null
         var low = 0
         var high = pages.lastIndex
+        var found: MadinahPage? = null
         while (low <= high) {
             val mid = (low + high) ushr 1
-            val page = pages[mid]
-            when {
-                reference < page.firstAyah -> high = mid - 1
-                reference > page.lastAyah -> low = mid + 1
-                else -> return page
+            val startOrdinal = content.ordinalOf(pages[mid].firstAyah) ?: return null
+            if (startOrdinal <= ordinal) {
+                found = pages[mid]
+                low = mid + 1
+            } else {
+                high = mid - 1
             }
         }
-        return null
+        return found
     }
 
-    fun pageNumberOf(reference: QuranReference): Int? = pageOf(reference)?.page
+    /** Page number on which [reference] begins, or null when it does not exist in [content]. */
+    fun pageNumberOf(content: QuranContent, reference: QuranReference): Int? =
+        pageOf(content, reference)?.page
 
     /** Distinct pages that carry a transition into a new surah after their first ayah. */
     fun pagesWithSurahTransitions(): List<MadinahPage> = pages.filter { it.crossesSurahBoundary }
@@ -144,7 +153,7 @@ class KfgqpcPageIndex internal constructor(pages: List<MadinahPage>) {
         var transitionsSeen = 0
         for (surah in 1..QuranCanonical.SURAH_COUNT) {
             val opening = QuranReference(surah, 1)
-            val page = pageOf(opening)
+            val page = pageOf(content, opening)
                 ?: fail("surah $surah opening $opening is not on any page")
             val isPageStart = page.firstAyah == opening
             val isTransition = page.surahTransitions.contains(opening)

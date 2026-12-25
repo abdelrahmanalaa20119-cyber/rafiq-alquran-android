@@ -24,20 +24,33 @@ object KfgqpcEdition {
 
     const val SOURCE_URL = "https://qurancomplex.gov.sa/mushaf-printing"
 
-    /** The official source bundle the 604 pages were rendered from. */
-    const val SOURCE_ARCHIVE = "1441-AI-hafs.zip"
+    /**
+     * Official direct download published by the Complex
+     * (`https://qurancomplex.gov.sa/files/downloads/1441-mushaf-hafs-ai.zip`). This is the bundle
+     * `assets/quran/SOURCE.txt` already records as `C2FA8D93…`; the official renderer
+     * (`tools/mushaf/render_mushaf_pages.sh`) also pins this hash and this archive's folder name.
+     */
+    const val OFFICIAL_ARCHIVE = "1441-mushaf-hafs-ai.zip"
 
-    const val SOURCE_ARCHIVE_BYTES = 466_430_736L
+    const val OFFICIAL_ARCHIVE_BYTES = 443_825_492L
+
+    const val OFFICIAL_ARCHIVE_SHA256 =
+        "c2fa8d93a7c4f689b58eb32756e1ae56cd1b7ce4826f63e09723be8b092224fb"
+
+    /** quran.ws / quran-svg mirror container of the same edition (different packaging). */
+    const val MIRROR_ARCHIVE = "1441-AI-hafs.zip"
+
+    const val MIRROR_ARCHIVE_BYTES = 466_430_736L
+
+    const val MIRROR_ARCHIVE_SHA256 =
+        "280c5d71ca16aaeeb3a343be1b92c76fa6df71d0671e202c026fde12402d9eef"
 
     /**
-     * SHA-256 of the official archive, verified by downloading and hashing it.
-     *
-     * Note: `assets/quran/SOURCE.txt` records a different value
-     * (`C2FA8D93...`) for the same edition. That value could not be reproduced against the real
-     * archive; this one can. See `tools/mushaf/KFGQPC_1441_HAFS.md`.
+     * Verified: the two containers hold the exact same 604 page files (all 604 `.ai` files match
+     * by SHA-256), so the archive-level hash difference is packaging, not artwork. See
+     * `tools/mushaf/KFGQPC_1441_HAFS.md`.
      */
-    const val SOURCE_ARCHIVE_SHA256 =
-        "280c5d71ca16aaeeb3a343be1b92c76fa6df71d0671e202c026fde12402d9eef"
+    const val PAGE_FILES_IDENTICAL_ACROSS_ARCHIVES = true
 
     /** Packaged location of the generated, validated page index. */
     const val PAGE_INDEX_ASSET_PATH = "mushaf/kfgqpc-1441-hafs-pages.json"
@@ -69,9 +82,19 @@ data class MadinahPage(
         require(firstAyah <= lastAyah) { "page ${page} first ayah is after its last ayah" }
     }
 
-    /** Whether [reference] begins on this page. */
-    fun beginsOnPage(reference: QuranReference): Boolean =
-        reference >= firstAyah && reference <= lastAyah
+    /**
+     * Whether [reference] begins on this page, validated against [content].
+     *
+     * A reference that does not exist in the corpus is never reported as beginning here, even when
+     * it is lexicographically inside [firstAyah]..[lastAyah] — for example 86:18 on a page that
+     * spans 86:1..87:10. The comparison uses corpus ordinals so surah-end gaps cannot match.
+     */
+    fun beginsOnPage(content: QuranContent, reference: QuranReference): Boolean {
+        val ordinal = content.ordinalOf(reference) ?: return false
+        val start = content.ordinalOf(firstAyah) ?: return false
+        val end = content.ordinalOf(lastAyah) ?: return false
+        return ordinal in start..end
+    }
 
     /** Whether this page opens a new surah after its first ayah. */
     val crossesSurahBoundary: Boolean get() = surahTransitions.isNotEmpty()
