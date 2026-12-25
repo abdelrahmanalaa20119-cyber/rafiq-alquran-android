@@ -272,4 +272,68 @@ class QuranReadingSessionTest {
             assertFalse(database.bookmarkDao().getAll().isNotEmpty())
         }
     }
+
+    @Test
+    fun nextAndPreviousSurahWalkTheWholeMushaf() {
+        assertEquals(2, session.nextSurah(1))
+        assertEquals(1, session.previousSurah(2))
+        assertNull("the mushaf ends at surah 114", session.nextSurah(114))
+        assertNull("the mushaf starts at surah 1", session.previousSurah(1))
+    }
+
+    @Test
+    fun movingToTheNextSurahSavesItsFirstAyah() {
+        runBlocking {
+            session.savePosition(QuranReference(1, 7))
+
+            val next = session.nextSurah(1) ?: error("surah 2 must exist")
+            val first = session.firstAyahOf(next) ?: error("surah 2 must have a first ayah")
+            session.savePosition(first)
+
+            val record = session.observePosition().first()
+            assertEquals(QuranReference(2, 1), session.resolvePosition(record))
+        }
+    }
+
+    @Test
+    fun theSavedPositionSurvivesANewSessionOnTheSameDatabase() {
+        runBlocking {
+            session.savePosition(QuranReference(18, 10))
+
+            // A new session over the same database is what an app restart looks like to the reader.
+            val restarted = QuranReadingSession(
+                content = QuranTestAssets.content,
+                progress = progress,
+                bookmarks = bookmarks,
+            )
+
+            assertEquals(
+                QuranReference(18, 10),
+                restarted.resolvePosition(restarted.observePosition().first()),
+            )
+        }
+    }
+
+    @Test
+    fun aPositionSavedAfterGoToReplacesTheEarlierOne() {
+        runBlocking {
+            session.savePosition(QuranReference(2, 255))
+            session.savePosition(QuranReference(114, 6))
+
+            val record = session.observePosition().first()
+            assertEquals(QuranReference(114, 6), session.resolvePosition(record))
+        }
+    }
+
+    @Test
+    fun openingABookmarkResolvesToTheExactVerse() {
+        runBlocking {
+            session.toggleBookmark(QuranReference(36, 58))
+
+            val saved = session.observeBookmarks().first().single()
+            assertEquals(QuranReference(36, 58), saved.reference)
+            assertEquals(36, session.surahOf(saved.reference)?.index)
+            assertEquals(57, session.indexInSurah(saved.reference))
+        }
+    }
 }

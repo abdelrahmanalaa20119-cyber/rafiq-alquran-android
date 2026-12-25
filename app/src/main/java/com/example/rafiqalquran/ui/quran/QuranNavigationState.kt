@@ -42,6 +42,31 @@ data class QuranNavigationState(
 
     fun openBookmarks(): QuranNavigationState = copy(screen = QuranScreen.Bookmarks)
 
+    /**
+     * Moves the open reader to the first ayah of [surah].
+     *
+     * Used by the previous/next surah actions: the reader stays where it is, and back keeps
+     * returning to wherever the reader was entered from.
+     */
+    fun readerTo(surah: Int): QuranNavigationState = copy(
+        screen = QuranScreen.Reader,
+        readerSurah = surah,
+        readerTargetAyah = 0,
+    )
+
+    /**
+     * Jumps to an exact verse, e.g. from the Go To interface.
+     *
+     * The back target is preserved when the jump happens inside the reader; from any other screen
+     * the reader is entered from home, exactly like opening a surah from the index.
+     */
+    fun goTo(reference: QuranReference): QuranNavigationState = copy(
+        screen = QuranScreen.Reader,
+        readerSurah = reference.surah,
+        readerTargetAyah = reference.ayah,
+        readerOrigin = if (screen == QuranScreen.Reader) readerOrigin else QuranScreen.Home,
+    )
+
     /** System back and the reader's back action share this transition. */
     fun back(): QuranNavigationState = when (screen) {
         QuranScreen.Home -> this

@@ -8,6 +8,7 @@ import com.example.rafiqalquran.data.quran.AyahLocation
 import com.example.rafiqalquran.data.quran.QuranAyah
 import com.example.rafiqalquran.data.quran.QuranCanonical
 import com.example.rafiqalquran.data.quran.QuranContent
+import com.example.rafiqalquran.data.quran.QuranNavigator
 import com.example.rafiqalquran.data.quran.QuranReference
 import com.example.rafiqalquran.data.quran.SurahInfo
 import com.example.rafiqalquran.data.quran.SurahOpening
@@ -40,6 +41,15 @@ class QuranReadingSession(
 ) {
 
     val surahs: List<SurahInfo> get() = content.surahs
+
+    /** Surah, juz, hizb and quarter movement over the loaded corpus. */
+    val navigator: QuranNavigator = QuranNavigator(content)
+
+    fun nextSurah(index: Int): Int? = navigator.nextSurah(index)
+
+    fun previousSurah(index: Int): Int? = navigator.previousSurah(index)
+
+    fun firstAyahOf(surah: Int): QuranReference? = navigator.firstAyahOf(surah)
 
     fun surah(index: Int): SurahInfo? = content.surah(index)
 

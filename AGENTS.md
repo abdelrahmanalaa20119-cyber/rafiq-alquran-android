@@ -109,3 +109,16 @@ Mushaf rasters (raster-derivative permission open), the KFGQPC Hafs font (EULA s
 embedding) and Quran Foundation audio (no raw API content in public repos). Amiri under OFL is the
 bundled font. Do not add any of them without written permission recorded in
 `assets/quran/SOURCE.txt`.
+
+## Reading navigation
+
+`QuranNavigator` owns all movement: surah adjacency, juz starts from the 30 published juz spans,
+quarter starts from the 240 hizb quarters, and hizb starts as every fourth quarter. No verse
+boundary is written in code; the tests assert against `QuranContent.metadata`, so a hardcoded
+layout fails.
+
+`QuranNavigationState` carries the reader position and where back returns. `readerTo` keeps the
+origin, `goTo` keeps it inside the reader and otherwise enters from home. The reader records a
+position immediately on a real navigation and again once scrolling settles; a restored
+configuration change records nothing, so rotation cannot overwrite a real position with the
+surah's first ayah.

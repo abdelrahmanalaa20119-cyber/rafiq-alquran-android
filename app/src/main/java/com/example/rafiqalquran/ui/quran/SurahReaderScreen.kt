@@ -19,6 +19,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +54,9 @@ private const val POSITION_SETTLE_MILLIS = 600L
  * Positions are always [QuranReference] values, so a second reading mode can be added later without
  * touching what is stored. The Tanzil page metadata is deliberately not used here: it does not
  * describe the printed 1441 edition, and no verified page map exists yet.
+ *
+ * The previous/next controls move between surahs and are disabled at the ends of the mushaf, so the
+ * reader can cross the whole Quran without returning to the index.
  */
 @Composable
 fun SurahReaderScreen(
@@ -61,7 +65,12 @@ fun SurahReaderScreen(
     opening: SurahOpening,
     initialTarget: QuranReference?,
     bookmarked: Set<QuranReference>,
+    previousSurah: Int?,
+    nextSurah: Int?,
     onBack: () -> Unit,
+    onPreviousSurah: () -> Unit,
+    onNextSurah: () -> Unit,
+    onOpenGoTo: () -> Unit,
     onToggleBookmark: (QuranReference) -> Unit,
     onPositionChanged: (QuranReference) -> Unit,
     modifier: Modifier = Modifier,
@@ -69,22 +78,25 @@ fun SurahReaderScreen(
     val listState = rememberLazyListState()
 
     val targetKey = initialTarget?.let { "${it.surah}:${it.ayah}" }
+    // The surah is part of the key, so moving to another surah scrolls to its top while a
+    // configuration change restores the list position instead of re-applying the target.
+    val applyKey = "${surah.index}:${targetKey ?: "top"}"
     // Survives a configuration change, so rotating does not yank the reader back to the target.
-    var appliedTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var appliedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var trackingPosition by remember { mutableStateOf(false) }
 
-    LaunchedEffect(targetKey, ayahs.size) {
+    LaunchedEffect(applyKey, ayahs.size) {
         if (ayahs.isEmpty()) return@LaunchedEffect
-        if (appliedTarget == targetKey) {
+        if (appliedKey == applyKey) {
             trackingPosition = true
             return@LaunchedEffect
         }
-        appliedTarget = targetKey
+        appliedKey = applyKey
         val targetIndex = initialTarget?.let { reference ->
             ayahs.indexOfFirst { it.reference == reference }
         } ?: -1
         // The first item is the surah header, so an ayah sits at index + 1.
-        if (targetIndex > 0) listState.scrollToItem(targetIndex + 1)
+        listState.scrollToItem(if (targetIndex > 0) targetIndex + 1 else 0)
         // Saving starts only after the restore scroll, so a bookmark jump never records the
         // surah's first ayah on its way past.
         trackingPosition = true
@@ -108,7 +120,15 @@ fun SurahReaderScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        ReaderTopBar(surah = surah, onBack = onBack)
+        ReaderTopBar(
+            surah = surah,
+            previousSurah = previousSurah,
+            nextSurah = nextSurah,
+            onBack = onBack,
+            onPreviousSurah = onPreviousSurah,
+            onNextSurah = onNextSurah,
+            onOpenGoTo = onOpenGoTo,
+        )
 
         LazyColumn(
             state = listState,
@@ -130,7 +150,15 @@ fun SurahReaderScreen(
 }
 
 @Composable
-private fun ReaderTopBar(surah: SurahInfo, onBack: () -> Unit) {
+private fun ReaderTopBar(
+    surah: SurahInfo,
+    previousSurah: Int?,
+    nextSurah: Int?,
+    onBack: () -> Unit,
+    onPreviousSurah: () -> Unit,
+    onNextSurah: () -> Unit,
+    onOpenGoTo: () -> Unit,
+) {
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
         Row(
             modifier = Modifier
@@ -145,6 +173,19 @@ private fun ReaderTopBar(surah: SurahInfo, onBack: () -> Unit) {
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
+            // Chevrons are auto-mirrored, so "previous" points to the start of the book in RTL.
+            IconButton(onClick = onPreviousSurah, enabled = previousSurah != null) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_previous),
+                    contentDescription = stringResource(R.string.reader_previous_surah),
+                )
+            }
+            IconButton(onClick = onNextSurah, enabled = nextSurah != null) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_next),
+                    contentDescription = stringResource(R.string.reader_next_surah),
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = surah.nameArabic,
@@ -157,6 +198,9 @@ private fun ReaderTopBar(surah: SurahInfo, onBack: () -> Unit) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            TextButton(onClick = onOpenGoTo) {
+                Text(text = stringResource(R.string.reader_go_to))
             }
         }
     }

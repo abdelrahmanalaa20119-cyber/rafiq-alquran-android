@@ -1,11 +1,12 @@
 name: Debug APK
 
-# Scoped to the Quran reader branch: builds the debug APK and publishes it as an
-# artifact so it can be downloaded without a local Android toolchain.
+# Verifies the reading experience on every push to an active phase branch, then publishes the
+# debug APK so it can be downloaded without a local Android toolchain.
 on:
   push:
     branches:
       - feature/phase-4c-quran-reader
+      - feature/phase-4d-quran-navigation
   workflow_dispatch:
 
 permissions:
@@ -13,9 +14,9 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Verify and build debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out the branch
         uses: actions/checkout@v4
@@ -43,10 +44,32 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Run lint
+        run: ./gradlew :app:lintDebug --no-daemon
+
+      # Compiles the instrumented tests without a device. They are not executed here: no emulator
+      # runs in this workflow, so nothing may claim they passed on hardware.
+      - name: Compile instrumented tests
+        run: ./gradlew :app:assembleDebugAndroidTest --no-daemon
+
       - name: Build the debug APK
         run: |
           ./gradlew :app:assembleDebug --no-daemon
           sha256sum app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload verification reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.txt
+          if-no-files-found: ignore
 
       - name: Upload the debug APK
         uses: actions/upload-artifact@v4
