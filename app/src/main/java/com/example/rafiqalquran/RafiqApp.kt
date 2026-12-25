@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +39,7 @@ import com.example.rafiqalquran.data.quran.RevelationType
 import com.example.rafiqalquran.data.quran.SurahInfo
 import com.example.rafiqalquran.startup.StartupRecoveryCoordinator
 import com.example.rafiqalquran.ui.quran.BookmarksScreen
+import com.example.rafiqalquran.ui.quran.GoToDialog
 import com.example.rafiqalquran.ui.quran.QuranHomeScreen
 import com.example.rafiqalquran.ui.quran.QuranNavigationState
 import com.example.rafiqalquran.ui.quran.QuranReadingSession
@@ -188,16 +190,40 @@ private fun QuranNavigation(
             if (surah == null) {
                 navigation = navigation.back()
             } else {
+                val navigator = session.navigator
+                val previousSurah = navigator.previousSurah(surah.index)
+                val nextSurah = navigator.nextSurah(surah.index)
                 val ayahs = remember(surah.index) { session.ayahsOf(surah.index) }
                 val bookmarked by session.observeBookmarkedReferences()
                     .collectAsState(initial = emptySet())
+                var showGoTo by rememberSaveable { mutableStateOf(false) }
+
+                // Record the position as soon as the reader lands on it, so the last position
+                // survives an immediate exit instead of waiting for the scroll to settle. The key
+                // is saved too: on a configuration change the reader is restored rather than
+                // navigated, so it must not replace a real position with the surah's first ayah.
+                var recordedNavigation by rememberSaveable { mutableStateOf<String?>(null) }
+                LaunchedEffect(navigation.readerSurah, navigation.readerTargetAyah) {
+                    val key = "${navigation.readerSurah}:${navigation.readerTargetAyah}"
+                    if (recordedNavigation == key) return@LaunchedEffect
+                    recordedNavigation = key
+                    val target = navigation.readerTarget
+                        ?: session.firstAyahOf(navigation.readerSurah)
+                    if (target != null) session.savePosition(target)
+                }
+
                 SurahReaderScreen(
                     surah = surah,
                     ayahs = ayahs,
                     opening = session.openingOf(surah.index),
                     initialTarget = navigation.readerTarget,
                     bookmarked = bookmarked,
+                    previousSurah = previousSurah,
+                    nextSurah = nextSurah,
                     onBack = { navigation = navigation.back() },
+                    onPreviousSurah = { previousSurah?.let { navigation = navigation.readerTo(it) } },
+                    onNextSurah = { nextSurah?.let { navigation = navigation.readerTo(it) } },
+                    onOpenGoTo = { showGoTo = true },
                     onToggleBookmark = { reference ->
                         scope.launch { session.toggleBookmark(reference) }
                     },
@@ -206,6 +232,18 @@ private fun QuranNavigation(
                     },
                     modifier = modifier,
                 )
+
+                if (showGoTo) {
+                    GoToDialog(
+                        navigator = navigator,
+                        initialSurah = surah.index,
+                        onDismiss = { showGoTo = false },
+                        onNavigate = { reference ->
+                            showGoTo = false
+                            navigation = navigation.goTo(reference)
+                        },
+                    )
+                }
             }
         }
 

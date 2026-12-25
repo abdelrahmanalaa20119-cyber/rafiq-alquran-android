@@ -100,4 +100,74 @@ class QuranNavigationStateTest {
         assertEquals(state, restored)
         assertEquals(QuranScreen.Bookmarks, restored?.back()?.screen)
     }
+
+    @Test
+    fun movingToTheNextSurahKeepsTheReaderAndItsBackTarget() {
+        val state = QuranNavigationState().openSurah(1).readerTo(2)
+
+        assertEquals(QuranScreen.Reader, state.screen)
+        assertEquals(2, state.readerSurah)
+        assertNull("a surah entered by next starts at its first ayah", state.readerTarget)
+        assertEquals(QuranScreen.Home, state.back().screen)
+    }
+
+    @Test
+    fun movingBetweenSurahsKeepsABookmarkOrigin() {
+        val state = QuranNavigationState()
+            .openBookmarks()
+            .openBookmark(QuranReference(36, 58))
+            .readerTo(37)
+
+        assertEquals(37, state.readerSurah)
+        assertEquals(
+            "moving inside the reader must not change where back returns",
+            QuranScreen.Bookmarks,
+            state.back().screen,
+        )
+    }
+
+    @Test
+    fun goToFromTheReaderKeepsTheBackTarget() {
+        val fromIndex = QuranNavigationState().openSurah(1).goTo(QuranReference(18, 10))
+
+        assertEquals(QuranScreen.Reader, fromIndex.screen)
+        assertEquals(QuranReference(18, 10), fromIndex.readerTarget)
+        assertEquals(QuranScreen.Home, fromIndex.back().screen)
+
+        val fromBookmark = QuranNavigationState()
+            .openBookmarks()
+            .openBookmark(QuranReference(2, 255))
+            .goTo(QuranReference(50, 1))
+
+        assertEquals(QuranReference(50, 1), fromBookmark.readerTarget)
+        assertEquals(QuranScreen.Bookmarks, fromBookmark.back().screen)
+    }
+
+    @Test
+    fun goToFromAnotherScreenEntersTheReaderFromHome() {
+        val state = QuranNavigationState().openBookmarks().goTo(QuranReference(3, 7))
+
+        assertEquals(QuranScreen.Reader, state.screen)
+        assertEquals(QuranScreen.Home, state.back().screen)
+    }
+
+    @Test
+    fun bookmarkAndIndexReadersStayConsistentAcrossGoToAndSurahSteps() {
+        val viaBookmark = QuranNavigationState()
+            .openBookmarks()
+            .openBookmark(QuranReference(1, 1))
+            .goTo(QuranReference(114, 6))
+            .readerTo(113)
+            .back()
+
+        assertEquals(QuranScreen.Bookmarks, viaBookmark.screen)
+
+        val viaIndex = QuranNavigationState()
+            .openSurah(1)
+            .goTo(QuranReference(114, 6))
+            .readerTo(113)
+            .back()
+
+        assertEquals(QuranScreen.Home, viaIndex.screen)
+    }
 }

@@ -27,8 +27,27 @@
     <string name="revelation_medinan">مدنية</string>
 
     <string name="reader_back">رجوع</string>
+    <string name="reader_previous_surah">السورة السابقة</string>
+    <string name="reader_next_surah">السورة التالية</string>
+    <string name="reader_go_to">انتقال</string>
     <string name="reader_position_summary">السورة رقم %1$s</string>
     <string name="reader_surah_meta">%1$s · %2$s آية · ترتيب النزول %3$s</string>
+
+    <string name="goto_title">الانتقال إلى موضع</string>
+    <string name="goto_close">إغلاق</string>
+    <string name="goto_surah_section">السورة والآية</string>
+    <string name="goto_surah_label">السورة</string>
+    <string name="goto_ayah_label">الآية</string>
+    <string name="goto_juz_section">الجزء</string>
+    <string name="goto_juz_label">رقم الجزء</string>
+    <string name="goto_hizb_section">الحزب</string>
+    <string name="goto_hizb_label">رقم الحزب</string>
+    <string name="goto_quarter_section">الربع</string>
+    <string name="goto_quarter_label">رقم الربع</string>
+    <string name="goto_decrease">إنقاص %1$s</string>
+    <string name="goto_increase">زيادة %1$s</string>
+    <string name="goto_action">انتقل</string>
+    <string name="goto_reference">%1$s · الآية %2$s</string>
     <string name="ayah_bookmark_add">حفظ الآية</string>
     <string name="ayah_bookmark_remove">إزالة الحفظ</string>
 
