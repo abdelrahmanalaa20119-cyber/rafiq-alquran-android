@@ -3,8 +3,8 @@ package com.example.rafiqalquran.ui.quran
 import androidx.compose.runtime.saveable.listSaver
 import com.example.rafiqalquran.data.quran.QuranReference
 
-/** The three screens of the reading experience. */
-enum class QuranScreen { Home, Reader, Bookmarks }
+/** The screens of the reading experience, including the page-image Mushaf reader. */
+enum class QuranScreen { Home, Reader, Bookmarks, Mushaf }
 
 /**
  * Where the reading experience is, and where the reader goes back to.
@@ -18,6 +18,7 @@ data class QuranNavigationState(
     val readerSurah: Int = 1,
     val readerTargetAyah: Int = 0,
     val readerOrigin: QuranScreen = QuranScreen.Home,
+    val mushafPage: Int = 1,
 ) {
 
     /** The verse the reader should scroll to, or null when it should open at the top. */
@@ -57,14 +58,31 @@ data class QuranNavigationState(
     /**
      * Jumps to an exact verse, e.g. from the Go To interface.
      *
-     * The back target is preserved when the jump happens inside the reader; from any other screen
-     * the reader is entered from home, exactly like opening a surah from the index.
+     * The back target is preserved when the jump happens inside the reader; a jump from the Mushaf
+     * reader returns to the Mushaf, and from any other screen the reader is entered from home,
+     * exactly like opening a surah from the index.
      */
     fun goTo(reference: QuranReference): QuranNavigationState = copy(
         screen = QuranScreen.Reader,
         readerSurah = reference.surah,
         readerTargetAyah = reference.ayah,
-        readerOrigin = if (screen == QuranScreen.Reader) readerOrigin else QuranScreen.Home,
+        readerOrigin = when (screen) {
+            QuranScreen.Reader -> readerOrigin
+            QuranScreen.Mushaf -> QuranScreen.Mushaf
+            else -> QuranScreen.Home
+        },
+    )
+
+    /** Opens the page-image Mushaf reader at [page]; back returns home. */
+    fun openMushaf(page: Int = 1): QuranNavigationState = copy(
+        screen = QuranScreen.Mushaf,
+        mushafPage = page,
+    )
+
+    /** Moves the open Mushaf reader to [page] without changing where back goes. */
+    fun mushafTo(page: Int): QuranNavigationState = copy(
+        screen = QuranScreen.Mushaf,
+        mushafPage = page,
     )
 
     /** System back and the reader's back action share this transition. */
@@ -72,6 +90,7 @@ data class QuranNavigationState(
         QuranScreen.Home -> this
         QuranScreen.Bookmarks -> copy(screen = QuranScreen.Home)
         QuranScreen.Reader -> copy(screen = readerOrigin)
+        QuranScreen.Mushaf -> copy(screen = QuranScreen.Home)
     }
 
     private fun openAt(
@@ -94,6 +113,7 @@ data class QuranNavigationState(
                     state.readerSurah,
                     state.readerTargetAyah,
                     state.readerOrigin.name,
+                    state.mushafPage,
                 )
             },
             restore = { saved ->
@@ -102,6 +122,7 @@ data class QuranNavigationState(
                     readerSurah = saved[1] as Int,
                     readerTargetAyah = saved[2] as Int,
                     readerOrigin = QuranScreen.valueOf(saved[3] as String),
+                    mushafPage = saved.getOrNull(4) as? Int ?: 1,
                 )
             },
         )

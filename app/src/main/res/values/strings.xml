@@ -56,4 +56,19 @@
     <string name="bookmarks_empty">لا توجد آيات محفوظة بعد. افتح أي سورة واضغط أيقونة الحفظ بجانب الآية.</string>
     <string name="bookmarks_row_title">%1$s · الآية %2$s</string>
     <string name="bookmarks_remove">إزالة</string>
+
+    <string name="home_open_mushaf">افتح المصحف</string>
+    <string name="mushaf_page_indicator">صفحة %1$s من %2$s</string>
+    <string name="mushaf_go_to_page">انتقال إلى صفحة</string>
+    <string name="mushaf_page_number_label">رقم الصفحة (1–604)</string>
+    <string name="mushaf_goto_invalid">أدخل رقم صفحة بين 1 و604.</string>
+    <string name="mushaf_ayahs">آيات الصفحة</string>
+    <string name="mushaf_ayahs_of_page">آيات صفحة %1$s</string>
+    <string name="mushaf_ayah_reference">%1$s · الآية %2$s</string>
+    <string name="mushaf_previous_page">الصفحة السابقة</string>
+    <string name="mushaf_next_page">الصفحة التالية</string>
+    <string name="mushaf_mode_horizontal">وضع التمرير</string>
+    <string name="mushaf_mode_vertical">وضع الصفحات</string>
+    <string name="mushaf_loading_page">جارٍ فتح الصفحة…</string>
+    <string name="mushaf_page_content_desc">صفحة المصحف رقم %1$s</string>
 </resources>

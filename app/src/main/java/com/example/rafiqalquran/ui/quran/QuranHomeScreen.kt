@@ -58,6 +58,7 @@ fun QuranHomeScreen(
     onOpenSurah: (Int) -> Unit,
     onOpenBookmarks: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenMushaf: () -> Unit = {},
 ) {
     var filter by rememberSaveable { mutableStateOf("") }
     val visibleSurahs = remember(surahs, filter) { filterSurahs(surahs, filter) }
@@ -90,6 +91,11 @@ fun QuranHomeScreen(
                 ) {
                     Text(text = stringResource(R.string.home_start_from_fatiha))
                 }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(onClick = onOpenMushaf, modifier = Modifier.fillMaxWidth()) {
+                Text(text = stringResource(R.string.home_open_mushaf))
             }
 
             Spacer(modifier = Modifier.height(8.dp))
