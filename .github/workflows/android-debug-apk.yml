@@ -8,6 +8,7 @@ on:
       - feature/phase-4c-quran-reader
       - feature/phase-4d-quran-navigation
       - feature/phase-4e-mushaf-foundation
+      - feature/phase-4e1-mushaf-reader
   workflow_dispatch:
 
 permissions:
