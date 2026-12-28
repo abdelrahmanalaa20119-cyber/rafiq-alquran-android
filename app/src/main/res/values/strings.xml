@@ -71,4 +71,8 @@
     <string name="mushaf_mode_vertical">وضع الصفحات</string>
     <string name="mushaf_loading_page">جارٍ فتح الصفحة…</string>
     <string name="mushaf_page_content_desc">صفحة المصحف رقم %1$s</string>
+    <string name="mushaf_goto_short">انتقال</string>
+    <string name="mushaf_more_options">خيارات العرض</string>
+    <string name="mushaf_page_error">تعذّر فتح هذه الصفحة.</string>
+    <string name="mushaf_retry">إعادة المحاولة</string>
 </resources>

@@ -76,13 +76,38 @@ object MushafPageAssets {
         return safe / 2
     }
 
-    /** The page shown on [screen]: `screen+1` alone, or the right-hand page of its spread. */
-    fun pageOfScreen(screen: Int, twoPage: Boolean): Int =
+    /**
+     * The pages a horizontal [screen] shows, in right-to-left display order: the right-hand page
+     * first, then the left-hand page. Single-page screens return one entry.
+     *
+     * This is the *visible* set; it is deliberately separate from the user's selected printed page,
+     * because two different page numbers share one spread. See [MushafSelection].
+     */
+    fun pagesOfScreen(screen: Int, twoPage: Boolean): List<Int> =
         if (twoPage) {
-            twoPageScreens().getOrElse(screen) { listOf(1) }.first()
+            twoPageScreens().getOrElse(screen) { listOf(1) }
         } else {
-            coercePage(screen + 1)
+            listOf(coercePage(screen + 1))
         }
+
+    /**
+     * The page a freshly settled screen selects on its own, before the user chooses a page inside
+     * the spread: the right-hand page (the first entry of [pagesOfScreen]).
+     *
+     * Used only when a swipe changes the spread; selecting a page that already belongs to the
+     * visible spread never rewrites the selection to this default.
+     */
+    fun defaultSelectedPageOfScreen(screen: Int, twoPage: Boolean): Int =
+        pagesOfScreen(screen, twoPage).first()
+
+    /**
+     * The page shown on [screen], i.e. the default selection for that screen.
+     *
+     * Kept for callers that only need a representative page; use [pagesOfScreen] to show a spread
+     * and [MushafSelection] to track the exact selected page.
+     */
+    fun pageOfScreen(screen: Int, twoPage: Boolean): Int =
+        defaultSelectedPageOfScreen(screen, twoPage)
 
     /**
      * Screens for two-page landscape reading, each in right-to-left display order: the *right-hand*

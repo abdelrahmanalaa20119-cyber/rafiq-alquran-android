@@ -3,6 +3,7 @@ package com.example.rafiqalquran.data.quran
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,6 +83,35 @@ class MushafPagesTest {
             val screen = MushafPageAssets.screenIndexOf(page, twoPage = true)
             assertTrue("page $page maps to a screen that contains it", screens[screen].contains(page))
         }
+    }
+
+    @Test
+    fun screenPagesExposeBothPagesInDisplayOrder() {
+        assertEquals(listOf(1), MushafPageAssets.pagesOfScreen(0, twoPage = true))
+        assertEquals(listOf(3, 2), MushafPageAssets.pagesOfScreen(1, twoPage = true))
+        assertEquals(listOf(5, 4), MushafPageAssets.pagesOfScreen(2, twoPage = true))
+        assertEquals(listOf(604), MushafPageAssets.pagesOfScreen(302, twoPage = true))
+
+        assertEquals("a settled spread defaults to its right-hand page", 3, MushafPageAssets.defaultSelectedPageOfScreen(1, twoPage = true))
+        assertEquals(5, MushafPageAssets.defaultSelectedPageOfScreen(2, twoPage = true))
+
+        assertEquals(listOf(2), MushafPageAssets.pagesOfScreen(1, twoPage = false))
+        assertEquals(2, MushafPageAssets.defaultSelectedPageOfScreen(1, twoPage = false))
+    }
+
+    @Test
+    fun ayahSheetFollowsTheSelectedPageNotTheSpreadDefault() {
+        val selectedLeftPage = MushafSelection(page = 2, twoPage = true)
+        val pageTwo = requireNotNull(index.page(selectedLeftPage.page))
+        val pageThree = requireNotNull(index.page(3))
+
+        assertEquals("pages 2 and 3 share a spread", selectedLeftPage.screen, MushafSelection(3, true).screen)
+        assertNotEquals("but they own different ayahs", pageTwo.firstAyah, pageThree.firstAyah)
+
+        val ayahs = MushafPages.ayahsOf(content, pageTwo)
+        assertEquals("the sheet shows page 2's first ayah", pageTwo.firstAyah, ayahs.first().reference)
+        assertEquals("and page 2's last ayah", pageTwo.lastAyah, ayahs.last().reference)
+        assertEquals(pageTwo.ayahCount, ayahs.size)
     }
 
     @Test

@@ -7,8 +7,16 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.example.rafiqalquran.data.quran.MushafPageAssets
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Outcome of one page decode, so the UI can tell "still loading" from "failed". */
+internal sealed interface MushafPageLoad {
+    data class Ready(val bitmap: ImageBitmap) : MushafPageLoad
+
+    data object Failed : MushafPageLoad
+}
 
 /**
  * Decodes bundled Mushaf pages off the main thread and keeps only a small, byte-bounded set of
@@ -33,27 +41,37 @@ internal object MushafImageLoader {
     }
 
     /**
-     * Returns page [page] decoded for a display about [targetWidthPx] wide, or null when the asset
-     * cannot be read or decoded (the caller shows an inline error rather than crashing).
+     * Returns page [page] decoded for a display about [targetWidthPx] wide.
+     *
+     * A missing asset, an unreadable stream or a decode failure is reported as
+     * [MushafPageLoad.Failed] so the reader can show an error instead of crashing or sitting on the
+     * loading state forever.
      */
-    suspend fun load(assets: AssetManager, page: Int, targetWidthPx: Int): ImageBitmap? =
+    suspend fun load(assets: AssetManager, page: Int, targetWidthPx: Int): MushafPageLoad =
         withContext(Dispatchers.IO) {
-            val path = MushafPageAssets.assetPath(page)
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+            try {
+                val path = MushafPageAssets.assetPath(page)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext MushafPageLoad.Failed
 
-            val sample = sampleSize(bounds.outWidth, targetWidthPx)
-            val key = "$page@$sample"
-            cache.get(key)?.let { return@withContext it }
+                val sample = sampleSize(bounds.outWidth, targetWidthPx)
+                val key = "$page@$sample"
+                cache.get(key)?.let { return@withContext MushafPageLoad.Ready(it) }
 
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                }
+                val bitmap = assets.open(path).use { BitmapFactory.decodeStream(it, null, options) }
+                    ?: return@withContext MushafPageLoad.Failed
+                MushafPageLoad.Ready(bitmap.asImageBitmap()).also { cache.put(key, it.bitmap) }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                // Includes IOException from assets and OutOfMemoryError from a huge decode.
+                MushafPageLoad.Failed
             }
-            val bitmap = assets.open(path).use { BitmapFactory.decodeStream(it, null, options) }
-                ?: return@withContext null
-            bitmap.asImageBitmap().also { cache.put(key, it) }
         }
 
     /** Largest power-of-two downsample whose width still covers [targetWidthPx]. */
