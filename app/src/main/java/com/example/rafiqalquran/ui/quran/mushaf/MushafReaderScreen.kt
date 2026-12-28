@@ -223,8 +223,8 @@ private fun HorizontalMushaf(
             }
     }
 
-    LaunchedEffect(selection.page) {
-        zoomedPage = MushafZoomLock.onPageChanged(zoomedPage, selection.page)
+    LaunchedEffect(selection.visiblePages) {
+        zoomedPage = MushafZoomLock.onPageChanged(zoomedPage, selection.visiblePages)
     }
 
     HorizontalPager(
@@ -282,7 +282,7 @@ private fun VerticalMushaf(
     }
 
     LaunchedEffect(selectedPage) {
-        zoomedPage = MushafZoomLock.onPageChanged(zoomedPage, selectedPage)
+        zoomedPage = MushafZoomLock.onPageChanged(zoomedPage, setOf(selectedPage))
     }
 
     LazyColumn(

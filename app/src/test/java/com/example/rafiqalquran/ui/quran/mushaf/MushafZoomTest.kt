@@ -125,8 +125,9 @@ class MushafZoomTest {
 
     @Test
     fun changingPageReleasesTheLockButStayingOnTheSamePageKeepsIt() {
-        assertNull(MushafZoomLock.onPageChanged(5, 6))
-        assertEquals(5, MushafZoomLock.onPageChanged(5, 5))
-        assertNull(MushafZoomLock.onPageChanged(null, 1))
+        assertNull(MushafZoomLock.onPageChanged(5, listOf(6)))
+        assertEquals("the facing page keeps the zoomed page on screen", 5, MushafZoomLock.onPageChanged(5, listOf(6, 5)))
+        assertEquals(5, MushafZoomLock.onPageChanged(5, listOf(5)))
+        assertNull(MushafZoomLock.onPageChanged(null, listOf(1)))
     }
 }

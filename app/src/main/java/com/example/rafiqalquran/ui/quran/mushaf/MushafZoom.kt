@@ -86,7 +86,12 @@ object MushafZoomLock {
         else -> activePage
     }
 
-    /** Drops the lock when the selected page moved away from the zoomed page. */
-    fun onPageChanged(activePage: Int?, page: Int): Int? =
-        if (activePage != null && activePage != page) null else activePage
+    /**
+     * Drops the lock only when the zoomed page leaves the visible set.
+     *
+     * Selecting the facing page of a spread keeps the zoomed page on screen, so its lock must stay;
+     * moving to another spread (or page) releases it, as does disposal of the page image.
+     */
+    fun onPageChanged(activePage: Int?, visiblePages: Collection<Int>): Int? =
+        if (activePage != null && activePage !in visiblePages) null else activePage
 }
