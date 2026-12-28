@@ -11,6 +11,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -62,6 +63,8 @@ class SettingsRepositoryTest {
         )
         DataStoreSettingsRepository(firstStore).setThemeMode(ThemeMode.DARK)
         firstScope.cancel()
+        // Reopening the file before the cancelled store has released it races with its file lock.
+        firstScope.coroutineContext[Job]?.join()
 
         val secondStore = createDataStore(file)
         assertEquals(ThemeMode.DARK, DataStoreSettingsRepository(secondStore).settings.first().themeMode)

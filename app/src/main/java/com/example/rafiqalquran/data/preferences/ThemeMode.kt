@@ -16,4 +16,6 @@ enum class ThemeMode {
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val mushafReadingMode: MushafReadingMode = MushafReadingMode.HORIZONTAL,
+    val mushafLastPage: Int = 1,
 )

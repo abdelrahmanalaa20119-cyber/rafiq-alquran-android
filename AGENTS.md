@@ -135,10 +135,11 @@ ayah-end medallions, and writes a per-page report (fail-closed: a missing page i
 
 ## Content that is not bundled
 
-Mushaf rasters (raster-derivative permission open), the KFGQPC Hafs font (EULA silent on APK
-embedding) and Quran Foundation audio (no raw API content in public repos). Amiri under OFL is the
-bundled font. Do not add any of them without written permission recorded in
-`assets/quran/SOURCE.txt`.
+Quran Foundation audio (no raw API content in public repos) and the KFGQPC Hafs font (EULA silent on
+APK embedding) are not bundled. Amiri under OFL is the bundled font. **Exception:** the project owner
+explicitly approved bundling the 604 KFGQPC 1441 Hafs page rasters for a fully offline Mushaf (Phase
+4E.1); their provenance, hashes and rendering are recorded in `tools/mushaf/PAGE_PACK.md`.
+`assets/quran/SOURCE.txt` is left unchanged because it pins the *text* source hashes.
 
 ## Reading navigation
 
@@ -152,3 +153,24 @@ origin, `goTo` keeps it inside the reader and otherwise enters from home. The re
 position immediately on a real navigation and again once scrolling settles; a restored
 configuration change records nothing, so rotation cannot overwrite a real position with the
 surah's first ayah.
+
+
+## Bundled Mushaf reader (Phase 4E.1)
+
+The 604 KFGQPC 1441 Hafs page images ship inside the APK as lossless WebP under
+`assets/mushaf/kfgqpc-1441-hafs/pages/001.webp`…`604.webp`, described by
+`assets/mushaf/kfgqpc-1441-hafs/manifest.json`. Provenance and regeneration are in
+`tools/mushaf/PAGE_PACK.md`; `tools/mushaf/build_page_pack_manifest.py --check --decode` verifies the
+pack. Reading never uses the network, external storage, or a download.
+
+`MushafPageAssets` owns page↔asset rules, `MushafPageRepository` loads the page index and manifest,
+and `MushafPages.ayahsOf` resolves the ayahs a printed page owns. The reader
+(`ui/quran/mushaf/MushafReaderScreen`) offers a right-to-left horizontal pager and a vertical lazy
+list, pinch-zoom to 4×, and a landscape two-page spread that degrades to a single page when narrow.
+Ayah text is a separate sheet from the KFGQPC page index; it never overlays OCR text on the image.
+
+The reader integrates with `QuranScreen.Mushaf`/`QuranNavigationState.openMushaf`; an ayah opened
+from the Mushaf returns to the Mushaf. `MushafImageLoader` keeps a byte-bounded LRU and samples
+decoded pages near the display width, so all 604 pages are never decoded at once. Reading mode and
+last page persist in the existing settings DataStore (`mushaf_reading_mode`, `mushaf_last_page`);
+no Room schema or user-data format changes.

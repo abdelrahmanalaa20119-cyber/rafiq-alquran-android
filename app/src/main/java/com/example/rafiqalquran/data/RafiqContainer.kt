@@ -2,6 +2,9 @@ package com.example.rafiqalquran.data
 
 import android.content.Context
 import com.example.rafiqalquran.data.local.RafiqDatabaseProvider
+import com.example.rafiqalquran.data.preferences.SettingsDataStoreProvider
+import com.example.rafiqalquran.data.preferences.SettingsRepository
+import com.example.rafiqalquran.data.quran.MushafPageRepository
 import com.example.rafiqalquran.data.quran.QuranContentRepository
 import com.example.rafiqalquran.data.repository.BookmarkRepository
 import com.example.rafiqalquran.data.repository.DefaultBookmarkRepository
@@ -19,6 +22,8 @@ class RafiqContainer(
     val quran: QuranContentRepository,
     val readingProgress: ReadingProgressRepository,
     val bookmarks: BookmarkRepository,
+    val mushafPages: MushafPageRepository,
+    val settings: SettingsRepository,
 ) {
 
     companion object {
@@ -30,6 +35,8 @@ class RafiqContainer(
                 quran = QuranContentRepository.from(application),
                 readingProgress = DefaultReadingProgressRepository(database.readingProgressDao()),
                 bookmarks = DefaultBookmarkRepository(database.bookmarkDao()),
+                mushafPages = MushafPageRepository.from(application),
+                settings = SettingsDataStoreProvider.settingsRepository(application),
             )
         }
     }

@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.rafiqalquran.data.RafiqContainer
 import com.example.rafiqalquran.data.RafiqContainerProvider
+import com.example.rafiqalquran.data.preferences.AppSettings
+import com.example.rafiqalquran.data.preferences.MushafReadingMode
+import com.example.rafiqalquran.data.quran.KfgqpcPageIndex
 import com.example.rafiqalquran.data.quran.QuranContent
 import com.example.rafiqalquran.data.quran.RevelationType
 import com.example.rafiqalquran.data.quran.SurahInfo
@@ -46,6 +49,7 @@ import com.example.rafiqalquran.ui.quran.QuranReadingSession
 import com.example.rafiqalquran.ui.quran.QuranScreen
 import com.example.rafiqalquran.ui.quran.ResolvedPosition
 import com.example.rafiqalquran.ui.quran.SurahReaderScreen
+import com.example.rafiqalquran.ui.quran.mushaf.MushafReaderScreen
 import com.example.rafiqalquran.ui.startup.RafiqStartupGate
 import com.example.rafiqalquran.ui.theme.RafiqAlQuranTheme
 import kotlinx.coroutines.CancellationException
@@ -175,12 +179,14 @@ private fun QuranNavigation(
                     ResolvedPosition(reference = position, surahNameArabic = surah.nameArabic)
                 }
             }
+            val appSettings by container.settings.settings.collectAsState(initial = AppSettings())
             QuranHomeScreen(
                 surahs = session.surahs,
                 savedPosition = savedPosition,
                 onContinueReading = { position -> navigation = navigation.continueReading(position) },
                 onOpenSurah = { surah -> navigation = navigation.openSurah(surah) },
                 onOpenBookmarks = { navigation = navigation.openBookmarks() },
+                onOpenMushaf = { navigation = navigation.openMushaf(appSettings.mushafLastPage) },
                 modifier = modifier,
             )
         }
@@ -244,6 +250,44 @@ private fun QuranNavigation(
                         },
                     )
                 }
+            }
+        }
+
+        QuranScreen.Mushaf -> {
+            val appSettings by container.settings.settings.collectAsState(initial = AppSettings())
+            val pageIndexState by produceState<KfgqpcPageIndex?>(initialValue = null, container) {
+                value = try {
+                    container.mushafPages.pageIndex()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Exception) {
+                    null
+                }
+            }
+            val pageIndex = pageIndexState
+            if (pageIndex == null) {
+                CenteredMessage(
+                    message = stringResource(R.string.quran_loading),
+                    showProgress = true,
+                    modifier = modifier,
+                )
+            } else {
+                MushafReaderScreen(
+                    pageIndex = pageIndex,
+                    content = content,
+                    initialPage = navigation.mushafPage,
+                    mode = appSettings.mushafReadingMode,
+                    onModeChange = { mode ->
+                        scope.launch { container.settings.setMushafReadingMode(mode) }
+                    },
+                    onPageChanged = { page ->
+                        navigation = navigation.mushafTo(page)
+                        scope.launch { container.settings.setMushafLastPage(page) }
+                    },
+                    onOpenAyah = { reference -> navigation = navigation.goTo(reference) },
+                    onBack = { navigation = navigation.back() },
+                    modifier = modifier,
+                )
             }
         }
 
