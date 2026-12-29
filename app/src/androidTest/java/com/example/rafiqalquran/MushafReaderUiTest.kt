@@ -9,12 +9,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.rafiqalquran.data.RafiqContainerProvider
 import com.example.rafiqalquran.data.preferences.MushafReadingMode
 import com.example.rafiqalquran.data.quran.KfgqpcPageIndex
+import com.example.rafiqalquran.data.quran.QuranCanonical
 import com.example.rafiqalquran.data.quran.MushafNavigation
 import com.example.rafiqalquran.data.quran.QuranContent
 import com.example.rafiqalquran.ui.quran.mushaf.MushafNavigationTags
@@ -54,6 +56,7 @@ class MushafReaderUiTest {
         runBlocking {
             content = container.quran.content()
             pageIndex = container.mushafPages.pageIndex()
+            container.readingProgress.clear(QuranCanonical.CONTENT_SOURCE_ID)
             container.settings.setMushafReadingMode(MushafReadingMode.HORIZONTAL)
             container.settings.setMushafLastPage(1)
         }
@@ -191,7 +194,7 @@ class MushafReaderUiTest {
             RafiqAlQuranTheme { RafiqApp() }
         }
         waitForText("افتح المصحف")
-        composeTestRule.onNodeWithText("افتح المصحف").performClick()
+        composeTestRule.onNodeWithText("افتح المصحف").performScrollTo().performClick()
         waitForText(pageIndicator(1))
     }
 

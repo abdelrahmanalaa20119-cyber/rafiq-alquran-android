@@ -5,6 +5,9 @@ enum class ThemeMode {
     SYSTEM,
     LIGHT,
     DARK,
+
+    /** True-black surfaces for OLED panels. */
+    AMOLED,
     ;
 
     companion object {

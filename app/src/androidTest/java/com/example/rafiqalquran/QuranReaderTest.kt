@@ -3,14 +3,21 @@ package com.example.rafiqalquran
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.rafiqalquran.data.RafiqContainerProvider
+import com.example.rafiqalquran.data.preferences.MushafReadingMode
+import com.example.rafiqalquran.data.preferences.ThemeMode
 import com.example.rafiqalquran.data.quran.QuranCanonical
+import com.example.rafiqalquran.ui.quran.HomeTestTags
+import com.example.rafiqalquran.ui.quran.QuranBottomBarTestTags
+import com.example.rafiqalquran.ui.quran.QuranIndexTestTags
 import com.example.rafiqalquran.ui.theme.RafiqAlQuranTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -20,10 +27,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Drives the real reading experience on a device: index, reader, bookmark and bookmark list.
- *
- * Stored bookmarks are cleared first so the assertions do not depend on what an earlier run left
- * behind, and every step goes through the same repositories the app uses.
+ * Drives the real reading experience on a device: home tab, Quran index, reader, bookmark and
+ * bookmark list. Stored user state is cleared first so assertions do not depend on earlier runs.
  */
 @RunWith(AndroidJUnit4::class)
 class QuranReaderTest {
@@ -32,122 +37,113 @@ class QuranReaderTest {
     val composeTestRule = createComposeRule()
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val container = RafiqContainerProvider.get(context)
 
     @Before
-    fun clearBookmarks() {
-        val container = RafiqContainerProvider.get(context)
+    fun resetUserState() {
         runBlocking {
+            container.readingProgress.clear(QuranCanonical.CONTENT_SOURCE_ID)
             container.bookmarks.observeBySource(QuranCanonical.CONTENT_SOURCE_ID).first()
                 .forEach { container.bookmarks.remove(it.id) }
+            container.settings.setMushafReadingMode(MushafReadingMode.HORIZONTAL)
+            container.settings.setMushafLastPage(1)
+            container.settings.setThemeMode(ThemeMode.SYSTEM)
         }
     }
 
     @Test
-    fun homeShowsTheSurahIndexFromTheBundledEdition() {
-        composeTestRule.setContent {
-            RafiqAlQuranTheme { RafiqApp() }
-        }
+    fun theQuranTabShowsTheSurahIndexFromTheBundledEdition() {
+        launchApp()
+        openQuranIndex()
 
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithText("الفاتحة").fetchSemanticsNodes().isNotEmpty()
-        }
         composeTestRule.onNodeWithText("الفاتحة").assertIsDisplayed()
     }
 
     @Test
-    fun openingASurahShowsItsAyahs() {
-        composeTestRule.setContent {
-            RafiqAlQuranTheme { RafiqApp() }
-        }
-
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithText("الفاتحة").fetchSemanticsNodes().isNotEmpty()
-        }
+    fun openingASurahShowsItsAyahsAndBackReturnsToTheQuranTab() {
+        launchApp()
+        openQuranIndex()
         composeTestRule.onNodeWithText("الفاتحة").performClick()
 
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithText("السورة رقم ١").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForText("السورة رقم ١")
         composeTestRule.onNodeWithText("السورة رقم ١").assertIsDisplayed()
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithContentDescription("حفظ الآية")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForContentDescription("حفظ الآية")
+
+        composeTestRule.onNodeWithContentDescription("رجوع").performClick()
+        waitForTag(QuranIndexTestTags.Root)
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).assertIsDisplayed()
     }
 
     @Test
-    fun bookmarkingAnAyahListsItInTheBookmarksScreen() {
-        composeTestRule.setContent {
-            RafiqAlQuranTheme { RafiqApp() }
-        }
-
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithText("الفاتحة").fetchSemanticsNodes().isNotEmpty()
-        }
+    fun bookmarkingAnAyahListsItInTheBookmarksTab() {
+        launchApp()
+        openQuranIndex()
         composeTestRule.onNodeWithText("الفاتحة").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithContentDescription("حفظ الآية")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForContentDescription("حفظ الآية")
 
         composeTestRule.onAllNodesWithContentDescription("حفظ الآية")[0].performClick()
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithContentDescription("إزالة الحفظ")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForContentDescription("إزالة الحفظ")
 
         composeTestRule.onNodeWithContentDescription("رجوع").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithText("المحفوظات").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeTestRule.onNodeWithText("المحفوظات").performClick()
+        waitForTag(QuranIndexTestTags.Root)
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Bookmarks).performClick()
 
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithText("الفاتحة · الآية ١").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForText("الفاتحة · الآية ١")
         composeTestRule.onNodeWithText("الفاتحة · الآية ١").assertIsDisplayed()
     }
 
     @Test
     fun leavingTheReaderAfterOpeningABookmarkReturnsToTheBookmarkList() {
-        composeTestRule.setContent {
-            RafiqAlQuranTheme { RafiqApp() }
-        }
-
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithText("الفاتحة").fetchSemanticsNodes().isNotEmpty()
-        }
+        launchApp()
+        openQuranIndex()
         composeTestRule.onNodeWithText("الفاتحة").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithContentDescription("حفظ الآية")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForContentDescription("حفظ الآية")
         composeTestRule.onAllNodesWithContentDescription("حفظ الآية")[0].performClick()
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithContentDescription("إزالة الحفظ")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeTestRule.onNodeWithContentDescription("رجوع").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithText("المحفوظات").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeTestRule.onNodeWithText("المحفوظات").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithText("الفاتحة · الآية ١").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForContentDescription("إزالة الحفظ")
 
+        composeTestRule.onNodeWithContentDescription("رجوع").performClick()
+        waitForTag(QuranIndexTestTags.Root)
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Bookmarks).performClick()
+        waitForText("الفاتحة · الآية ١")
         composeTestRule.onNodeWithText("الفاتحة · الآية ١").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithContentDescription("حفظ الآية")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForContentDescription("حفظ الآية")
 
         composeTestRule.onNodeWithContentDescription("رجوع").performClick()
 
         // Back from a bookmark must land on the bookmark list, not the surah index.
-        composeTestRule.waitUntil(timeoutMillis = 20_000) {
-            composeTestRule.onAllNodesWithText("الفاتحة · الآية ١").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForText("الفاتحة · الآية ١")
         composeTestRule.onNodeWithText("الفاتحة · الآية ١").assertIsDisplayed()
+    }
+
+    private fun launchApp() {
+        composeTestRule.setContent {
+            RafiqAlQuranTheme { RafiqApp() }
+        }
+        waitForTag(HomeTestTags.Root)
+    }
+
+    private fun openQuranIndex() {
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).performClick()
+        waitForTag(QuranIndexTestTags.Root)
+        waitForText("الفاتحة")
+    }
+
+    private fun waitForText(text: String) {
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForTag(tag: String) {
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForContentDescription(description: String) {
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithContentDescription(description)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 }
