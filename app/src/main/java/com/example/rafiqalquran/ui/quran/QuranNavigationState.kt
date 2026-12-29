@@ -3,8 +3,11 @@ package com.example.rafiqalquran.ui.quran
 import androidx.compose.runtime.saveable.listSaver
 import com.example.rafiqalquran.data.quran.QuranReference
 
-/** The screens of the reading experience, including the page-image Mushaf reader. */
-enum class QuranScreen { Home, Reader, Bookmarks, Mushaf }
+/** The screens of the reading experience, including the Quran index and page-image Mushaf. */
+enum class QuranScreen { Home, QuranIndex, Reader, Bookmarks, Mushaf }
+
+/** The primary destinations that share the compact bottom navigation. */
+enum class QuranTab { Home, QuranIndex, Bookmarks }
 
 /**
  * Where the reading experience is, and where the reader goes back to.
@@ -19,18 +22,44 @@ data class QuranNavigationState(
     val readerTargetAyah: Int = 0,
     val readerOrigin: QuranScreen = QuranScreen.Home,
     val mushafPage: Int = 1,
+    val mushafOrigin: QuranScreen = QuranScreen.Home,
 ) {
+
+    /** The tab to highlight while a tab destination is visible; null inside a full-screen reader. */
+    val activeTab: QuranTab?
+        get() = when (screen) {
+            QuranScreen.Home -> QuranTab.Home
+            QuranScreen.QuranIndex -> QuranTab.QuranIndex
+            QuranScreen.Bookmarks -> QuranTab.Bookmarks
+            QuranScreen.Reader, QuranScreen.Mushaf -> null
+        }
+
+    fun selectTab(tab: QuranTab): QuranNavigationState = copy(
+        screen = when (tab) {
+            QuranTab.Home -> QuranScreen.Home
+            QuranTab.QuranIndex -> QuranScreen.QuranIndex
+            QuranTab.Bookmarks -> QuranScreen.Bookmarks
+        },
+    )
+
+    /** Opens the searchable surah index without creating a second list or reader stack. */
+    fun openQuranIndex(): QuranNavigationState = copy(screen = QuranScreen.QuranIndex)
 
     /** The verse the reader should scroll to, or null when it should open at the top. */
     val readerTarget: QuranReference?
         get() = if (readerTargetAyah > 0) QuranReference(readerSurah, readerTargetAyah) else null
 
-    /** Opens [surah] from the index: no target, and back returns home. */
+    /**
+     * Opens [surah] from the index: no target, and back returns to the tab that opened it.
+     *
+     * The Home dashboard's start action still returns Home; the dedicated Quran index keeps the
+     * user in the index so browsing several surahs does not lose their place.
+     */
     fun openSurah(surah: Int): QuranNavigationState = copy(
         screen = QuranScreen.Reader,
         readerSurah = surah,
         readerTargetAyah = 0,
-        readerOrigin = QuranScreen.Home,
+        readerOrigin = if (screen == QuranScreen.QuranIndex) QuranScreen.QuranIndex else QuranScreen.Home,
     )
 
     /** Opens the saved position from the home screen: back returns home. */
@@ -73,10 +102,15 @@ data class QuranNavigationState(
         },
     )
 
-    /** Opens the page-image Mushaf reader at [page]; back returns home. */
+    /** Opens the page-image Mushaf reader at [page]; back returns to the opening tab. */
     fun openMushaf(page: Int = 1): QuranNavigationState = copy(
         screen = QuranScreen.Mushaf,
         mushafPage = page,
+        mushafOrigin = when (screen) {
+            QuranScreen.QuranIndex -> QuranScreen.QuranIndex
+            QuranScreen.Bookmarks -> QuranScreen.Bookmarks
+            else -> QuranScreen.Home
+        },
     )
 
     /** Moves the open Mushaf reader to [page] without changing where back goes. */
@@ -88,9 +122,10 @@ data class QuranNavigationState(
     /** System back and the reader's back action share this transition. */
     fun back(): QuranNavigationState = when (screen) {
         QuranScreen.Home -> this
+        QuranScreen.QuranIndex -> copy(screen = QuranScreen.Home)
         QuranScreen.Bookmarks -> copy(screen = QuranScreen.Home)
         QuranScreen.Reader -> copy(screen = readerOrigin)
-        QuranScreen.Mushaf -> copy(screen = QuranScreen.Home)
+        QuranScreen.Mushaf -> copy(screen = mushafOrigin)
     }
 
     private fun openAt(
@@ -114,6 +149,7 @@ data class QuranNavigationState(
                     state.readerTargetAyah,
                     state.readerOrigin.name,
                     state.mushafPage,
+                    state.mushafOrigin.name,
                 )
             },
             restore = { saved ->
@@ -123,6 +159,9 @@ data class QuranNavigationState(
                     readerTargetAyah = saved[2] as Int,
                     readerOrigin = QuranScreen.valueOf(saved[3] as String),
                     mushafPage = saved.getOrNull(4) as? Int ?: 1,
+                    mushafOrigin = (saved.getOrNull(5) as? String)
+                        ?.let { runCatching { QuranScreen.valueOf(it) }.getOrNull() }
+                        ?: QuranScreen.Home,
                 )
             },
         )

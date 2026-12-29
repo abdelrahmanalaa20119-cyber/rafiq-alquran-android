@@ -2,14 +2,19 @@ package com.example.rafiqalquran
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,6 +27,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.rafiqalquran.data.RafiqContainer
@@ -38,20 +43,22 @@ import com.example.rafiqalquran.data.preferences.AppSettings
 import com.example.rafiqalquran.data.preferences.MushafReadingMode
 import com.example.rafiqalquran.data.quran.KfgqpcPageIndex
 import com.example.rafiqalquran.data.quran.QuranContent
-import com.example.rafiqalquran.data.quran.RevelationType
-import com.example.rafiqalquran.data.quran.SurahInfo
 import com.example.rafiqalquran.startup.StartupRecoveryCoordinator
 import com.example.rafiqalquran.ui.quran.BookmarksScreen
 import com.example.rafiqalquran.ui.quran.GoToDialog
+import com.example.rafiqalquran.ui.quran.QuranBottomBar
 import com.example.rafiqalquran.ui.quran.QuranHomeScreen
+import com.example.rafiqalquran.ui.quran.QuranIndexScreen
 import com.example.rafiqalquran.ui.quran.QuranNavigationState
 import com.example.rafiqalquran.ui.quran.QuranReadingSession
 import com.example.rafiqalquran.ui.quran.QuranScreen
+import com.example.rafiqalquran.ui.quran.QuranTab
 import com.example.rafiqalquran.ui.quran.ResolvedPosition
 import com.example.rafiqalquran.ui.quran.SurahReaderScreen
 import com.example.rafiqalquran.ui.quran.mushaf.MushafReaderScreen
 import com.example.rafiqalquran.ui.startup.RafiqStartupGate
 import com.example.rafiqalquran.ui.theme.RafiqAlQuranTheme
+import com.example.rafiqalquran.ui.theme.RafiqSizes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -170,136 +177,198 @@ private fun QuranNavigation(
 
     BackHandler(enabled = navigation.screen != QuranScreen.Home) { navigation = navigation.back() }
 
-    when (navigation.screen) {
-        QuranScreen.Home -> {
-            val record by session.observePosition().collectAsState(initial = null)
-            val reference = session.resolvePosition(record)
-            val savedPosition = reference?.let { position ->
-                session.surahOf(position)?.let { surah ->
-                    ResolvedPosition(reference = position, surahNameArabic = surah.nameArabic)
+    val activeTab = navigation.activeTab
+    val tabStateHolder = rememberSaveableStateHolder()
+
+    if (activeTab != null) {
+        Scaffold(
+            modifier = modifier,
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                QuranBottomBar(
+                    activeTab = activeTab,
+                    onSelectTab = { tab -> navigation = navigation.selectTab(tab) },
+                )
+            },
+        ) { innerPadding ->
+            tabStateHolder.SaveableStateProvider(navigation.screen.name) {
+                when (navigation.screen) {
+                    QuranScreen.Home -> {
+                        val record by session.observePosition().collectAsState(initial = null)
+                        val reference = session.resolvePosition(record)
+                        val savedPosition = reference?.let { position ->
+                            session.surahOf(position)?.let { surah ->
+                                ResolvedPosition(
+                                    reference = position,
+                                    surahNameArabic = surah.nameArabic,
+                                )
+                            }
+                        }
+                        val appSettings by container.settings.settings
+                            .collectAsState(initial = AppSettings())
+                        val bookmarks by session.observeBookmarks()
+                            .collectAsState(initial = emptyList())
+
+                        QuranHomeScreen(
+                            savedPosition = savedPosition,
+                            mushafLastPage = appSettings.mushafLastPage,
+                            surahCount = session.surahs.size,
+                            bookmarkCount = bookmarks.size,
+                            themeMode = appSettings.themeMode,
+                            onContinueReading = { position ->
+                                navigation = navigation.continueReading(position)
+                            },
+                            onStartReading = { navigation = navigation.openSurah(1) },
+                            onOpenSurahs = {
+                                navigation = navigation.selectTab(QuranTab.QuranIndex)
+                            },
+                            onOpenBookmarks = {
+                                navigation = navigation.selectTab(QuranTab.Bookmarks)
+                            },
+                            onOpenMushaf = {
+                                navigation = navigation.openMushaf(appSettings.mushafLastPage)
+                            },
+                            onThemeModeChange = { mode ->
+                                scope.launch { container.settings.setThemeMode(mode) }
+                            },
+                            modifier = Modifier.padding(innerPadding),
+                        )
+                    }
+
+                    QuranScreen.QuranIndex -> QuranIndexScreen(
+                        surahs = session.surahs,
+                        onOpenSurah = { surah -> navigation = navigation.openSurah(surah) },
+                        modifier = Modifier.padding(innerPadding),
+                    )
+
+                    QuranScreen.Bookmarks -> {
+                        val bookmarks by session.observeBookmarks()
+                            .collectAsState(initial = emptyList())
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            BookmarksScreen(
+                                bookmarks = bookmarks,
+                                onOpen = { reference -> navigation = navigation.openBookmark(reference) },
+                                onRemove = { id -> scope.launch { session.removeBookmark(id) } },
+                                onBack = { navigation = navigation.back() },
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .widthIn(max = RafiqSizes.contentMaxWidth)
+                                    .fillMaxWidth(),
+                            )
+                        }
+                    }
+
+                    else -> Unit
                 }
             }
-            val appSettings by container.settings.settings.collectAsState(initial = AppSettings())
-            QuranHomeScreen(
-                surahs = session.surahs,
-                savedPosition = savedPosition,
-                onContinueReading = { position -> navigation = navigation.continueReading(position) },
-                onOpenSurah = { surah -> navigation = navigation.openSurah(surah) },
-                onOpenBookmarks = { navigation = navigation.openBookmarks() },
-                onOpenMushaf = { navigation = navigation.openMushaf(appSettings.mushafLastPage) },
-                modifier = modifier,
-            )
         }
+    } else {
+        when (navigation.screen) {
+            QuranScreen.Reader -> {
+                val surah = session.surah(navigation.readerSurah)
+                if (surah == null) {
+                    navigation = navigation.back()
+                } else {
+                    val navigator = session.navigator
+                    val previousSurah = navigator.previousSurah(surah.index)
+                    val nextSurah = navigator.nextSurah(surah.index)
+                    val ayahs = remember(surah.index) { session.ayahsOf(surah.index) }
+                    val bookmarked by session.observeBookmarkedReferences()
+                        .collectAsState(initial = emptySet())
+                    var showGoTo by rememberSaveable { mutableStateOf(false) }
 
-        QuranScreen.Reader -> {
-            val surah = session.surah(navigation.readerSurah)
-            if (surah == null) {
-                navigation = navigation.back()
-            } else {
-                val navigator = session.navigator
-                val previousSurah = navigator.previousSurah(surah.index)
-                val nextSurah = navigator.nextSurah(surah.index)
-                val ayahs = remember(surah.index) { session.ayahsOf(surah.index) }
-                val bookmarked by session.observeBookmarkedReferences()
-                    .collectAsState(initial = emptySet())
-                var showGoTo by rememberSaveable { mutableStateOf(false) }
+                    // Record the position as soon as the reader lands on it, so the last position
+                    // survives an immediate exit instead of waiting for the scroll to settle. The key
+                    // is saved too: on a configuration change the reader is restored rather than
+                    // navigated, so it must not replace a real position with the surah's first ayah.
+                    var recordedNavigation by rememberSaveable { mutableStateOf<String?>(null) }
+                    LaunchedEffect(navigation.readerSurah, navigation.readerTargetAyah) {
+                        val key = "${navigation.readerSurah}:${navigation.readerTargetAyah}"
+                        if (recordedNavigation == key) return@LaunchedEffect
+                        recordedNavigation = key
+                        val target = navigation.readerTarget
+                            ?: session.firstAyahOf(navigation.readerSurah)
+                        if (target != null) session.savePosition(target)
+                    }
 
-                // Record the position as soon as the reader lands on it, so the last position
-                // survives an immediate exit instead of waiting for the scroll to settle. The key
-                // is saved too: on a configuration change the reader is restored rather than
-                // navigated, so it must not replace a real position with the surah's first ayah.
-                var recordedNavigation by rememberSaveable { mutableStateOf<String?>(null) }
-                LaunchedEffect(navigation.readerSurah, navigation.readerTargetAyah) {
-                    val key = "${navigation.readerSurah}:${navigation.readerTargetAyah}"
-                    if (recordedNavigation == key) return@LaunchedEffect
-                    recordedNavigation = key
-                    val target = navigation.readerTarget
-                        ?: session.firstAyahOf(navigation.readerSurah)
-                    if (target != null) session.savePosition(target)
-                }
-
-                SurahReaderScreen(
-                    surah = surah,
-                    ayahs = ayahs,
-                    opening = session.openingOf(surah.index),
-                    initialTarget = navigation.readerTarget,
-                    bookmarked = bookmarked,
-                    previousSurah = previousSurah,
-                    nextSurah = nextSurah,
-                    onBack = { navigation = navigation.back() },
-                    onPreviousSurah = { previousSurah?.let { navigation = navigation.readerTo(it) } },
-                    onNextSurah = { nextSurah?.let { navigation = navigation.readerTo(it) } },
-                    onOpenGoTo = { showGoTo = true },
-                    onToggleBookmark = { reference ->
-                        scope.launch { session.toggleBookmark(reference) }
-                    },
-                    onPositionChanged = { reference ->
-                        scope.launch { session.savePosition(reference) }
-                    },
-                    modifier = modifier,
-                )
-
-                if (showGoTo) {
-                    GoToDialog(
-                        navigator = navigator,
-                        initialSurah = surah.index,
-                        onDismiss = { showGoTo = false },
-                        onNavigate = { reference ->
-                            showGoTo = false
-                            navigation = navigation.goTo(reference)
+                    SurahReaderScreen(
+                        surah = surah,
+                        ayahs = ayahs,
+                        opening = session.openingOf(surah.index),
+                        initialTarget = navigation.readerTarget,
+                        bookmarked = bookmarked,
+                        previousSurah = previousSurah,
+                        nextSurah = nextSurah,
+                        onBack = { navigation = navigation.back() },
+                        onPreviousSurah = { previousSurah?.let { navigation = navigation.readerTo(it) } },
+                        onNextSurah = { nextSurah?.let { navigation = navigation.readerTo(it) } },
+                        onOpenGoTo = { showGoTo = true },
+                        onToggleBookmark = { reference ->
+                            scope.launch { session.toggleBookmark(reference) }
                         },
+                        onPositionChanged = { reference ->
+                            scope.launch { session.savePosition(reference) }
+                        },
+                        modifier = modifier,
+                    )
+
+                    if (showGoTo) {
+                        GoToDialog(
+                            navigator = navigator,
+                            initialSurah = surah.index,
+                            onDismiss = { showGoTo = false },
+                            onNavigate = { reference ->
+                                showGoTo = false
+                                navigation = navigation.goTo(reference)
+                            },
+                        )
+                    }
+                }
+            }
+
+            QuranScreen.Mushaf -> {
+                val appSettings by container.settings.settings.collectAsState(initial = AppSettings())
+                val pageIndexState by produceState<KfgqpcPageIndex?>(initialValue = null, container) {
+                    value = try {
+                        container.mushafPages.pageIndex()
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (error: Exception) {
+                        null
+                    }
+                }
+                val pageIndex = pageIndexState
+                if (pageIndex == null) {
+                    CenteredMessage(
+                        message = stringResource(R.string.quran_loading),
+                        showProgress = true,
+                        modifier = modifier,
+                    )
+                } else {
+                    MushafReaderScreen(
+                        pageIndex = pageIndex,
+                        content = content,
+                        initialPage = navigation.mushafPage,
+                        mode = appSettings.mushafReadingMode,
+                        onModeChange = { mode ->
+                            scope.launch { container.settings.setMushafReadingMode(mode) }
+                        },
+                        onPageChanged = { page ->
+                            navigation = navigation.mushafTo(page)
+                            scope.launch { container.settings.setMushafLastPage(page) }
+                        },
+                        onOpenAyah = { reference -> navigation = navigation.goTo(reference) },
+                        onBack = { navigation = navigation.back() },
+                        modifier = modifier,
                     )
                 }
             }
-        }
-
-        QuranScreen.Mushaf -> {
-            val appSettings by container.settings.settings.collectAsState(initial = AppSettings())
-            val pageIndexState by produceState<KfgqpcPageIndex?>(initialValue = null, container) {
-                value = try {
-                    container.mushafPages.pageIndex()
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (error: Exception) {
-                    null
-                }
-            }
-            val pageIndex = pageIndexState
-            if (pageIndex == null) {
-                CenteredMessage(
-                    message = stringResource(R.string.quran_loading),
-                    showProgress = true,
-                    modifier = modifier,
-                )
-            } else {
-                MushafReaderScreen(
-                    pageIndex = pageIndex,
-                    content = content,
-                    initialPage = navigation.mushafPage,
-                    mode = appSettings.mushafReadingMode,
-                    onModeChange = { mode ->
-                        scope.launch { container.settings.setMushafReadingMode(mode) }
-                    },
-                    onPageChanged = { page ->
-                        navigation = navigation.mushafTo(page)
-                        scope.launch { container.settings.setMushafLastPage(page) }
-                    },
-                    onOpenAyah = { reference -> navigation = navigation.goTo(reference) },
-                    onBack = { navigation = navigation.back() },
-                    modifier = modifier,
-                )
-            }
-        }
-
-        QuranScreen.Bookmarks -> {
-            val bookmarks by session.observeBookmarks().collectAsState(initial = emptyList())
-            BookmarksScreen(
-                bookmarks = bookmarks,
-                onOpen = { reference -> navigation = navigation.openBookmark(reference) },
-                onRemove = { id -> scope.launch { session.removeBookmark(id) } },
-                onBack = { navigation = navigation.back() },
-                modifier = modifier,
-            )
+            else -> Unit
         }
     }
 }
@@ -334,41 +403,3 @@ private fun CenteredMessage(
         }
     }
 }
-
-@Preview(showBackground = true, locale = "ar", heightDp = 720)
-@Composable
-private fun QuranHomePreview() {
-    RafiqAlQuranTheme {
-        QuranHomeScreen(
-            surahs = previewSurahs,
-            savedPosition = null,
-            onContinueReading = {},
-            onOpenSurah = {},
-            onOpenBookmarks = {},
-        )
-    }
-}
-
-/** Two real entries from the canonical metadata, so the preview shows the shipped values. */
-private val previewSurahs = listOf(
-    SurahInfo(
-        index = 1,
-        nameArabic = "الفاتحة",
-        nameTransliteration = "Al-Faatiha",
-        nameEnglish = "The Opening",
-        ayahCount = 7,
-        revelationType = RevelationType.MECCAN,
-        revelationOrder = 5,
-        rukuCount = 1,
-    ),
-    SurahInfo(
-        index = 2,
-        nameArabic = "البقرة",
-        nameTransliteration = "Al-Baqara",
-        nameEnglish = "The Cow",
-        ayahCount = 286,
-        revelationType = RevelationType.MEDINAN,
-        revelationOrder = 87,
-        rukuCount = 40,
-    ),
-)

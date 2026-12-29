@@ -12,13 +12,11 @@
     <string name="quran_loading">جارٍ فتح المصحف…</string>
     <string name="quran_load_failed">تعذّر فتح نص المصحف من نسخة التطبيق. أعد المحاولة.</string>
     <string name="quran_load_retry">إعادة المحاولة</string>
-
-    <string name="home_subtitle">اقرأ القرآن كاملًا دون اتصال بالإنترنت.</string>
     <string name="home_start_from_fatiha">ابدأ القراءة من سورة الفاتحة</string>
-    <string name="home_bookmarks">المحفوظات</string>
     <string name="home_continue_title">متابعة القراءة</string>
     <string name="home_continue_ayah">الآية %1$s</string>
     <string name="home_continue_action">متابعة القراءة</string>
+    <string name="home_bookmarks">المحفوظات</string>
     <string name="home_filter_hint">ابحث باسم السورة أو رقمها</string>
     <string name="home_filter_empty">لا توجد سورة مطابقة لهذا البحث.</string>
     <string name="home_surah_meta">%1$s · %2$s آية</string>
@@ -52,7 +50,7 @@
     <string name="ayah_bookmark_remove">إزالة الحفظ</string>
 
     <string name="bookmarks_title">المحفوظات</string>
-    <string name="bookmarks_back">العودة إلى الفهرس</string>
+    <string name="bookmarks_back">العودة إلى الرئيسية</string>
     <string name="bookmarks_empty">لا توجد آيات محفوظة بعد. افتح أي سورة واضغط أيقونة الحفظ بجانب الآية.</string>
     <string name="bookmarks_row_title">%1$s · الآية %2$s</string>
     <string name="bookmarks_remove">إزالة</string>
@@ -81,4 +79,33 @@
     <string name="mushaf_nav_hizb">حزب</string>
     <string name="mushaf_target_page">الصفحة %1$s</string>
     <string name="mushaf_nav_no_target">لا يوجد موضع مطابق في هذه النسخة.</string>
+    <string name="home_header_subtitle">رفيقك الهادئ لتلاوة القرآن وتدبّره</string>
+    <string name="home_hero_title">بيت الله الحرام</string>
+    <string name="home_hero_subtitle">اقرأ، تدبّر، وواصل رحلتك</string>
+    <string name="home_hero_content_desc">صورة الكعبة المشرفة وقت الغروب</string>
+    <string name="home_hero_credit">تصوير: SULTAN · Pexels</string>
+    <string name="home_continue_reference">%1$s · الآية %2$s</string>
+    <string name="home_start_title">ابدأ رحلتك مع القرآن</string>
+    <string name="home_start_hint">افتح سورة الفاتحة وابدأ التلاوة</string>
+    <string name="home_mushaf_description">آخر صفحة محفوظة</string>
+    <string name="home_mushaf_page">الصفحة %1$s</string>
+    <string name="home_section_quick">وصول سريع</string>
+    <string name="home_quick_mushaf">المصحف</string>
+    <string name="home_quick_surahs">تصفح السور</string>
+    <string name="home_quick_continue">متابعة القراءة</string>
+    <string name="home_quick_start">ابدأ القراءة</string>
+    <string name="home_bookmark_count">%1$s محفوظة</string>
+    <string name="home_theme">المظهر</string>
+    <string name="theme_system">حسب النظام</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+    <string name="theme_amoled">أسود (AMOLED)</string>
+
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_quran">القرآن</string>
+    <string name="nav_bookmarks">المحفوظات</string>
+
+    <string name="quran_index_title">القرآن الكريم</string>
+    <string name="quran_index_subtitle">%1$s سورة · كامل دون اتصال</string>
+    <string name="quran_surah_count">%1$s سورة</string>
 </resources>

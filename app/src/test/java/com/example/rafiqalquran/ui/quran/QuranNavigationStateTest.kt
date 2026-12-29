@@ -152,6 +152,65 @@ class QuranNavigationStateTest {
     }
 
     @Test
+    fun theQuranTabOpensTheIndexAndBackReturnsHome() {
+        val state = QuranNavigationState().selectTab(QuranTab.QuranIndex)
+
+        assertEquals(QuranScreen.QuranIndex, state.screen)
+        assertEquals(QuranTab.QuranIndex, state.activeTab)
+        assertEquals(QuranScreen.Home, state.back().screen)
+    }
+
+    @Test
+    fun aSurahOpenedFromTheDedicatedIndexReturnsToTheIndex() {
+        val reader = QuranNavigationState()
+            .selectTab(QuranTab.QuranIndex)
+            .openSurah(18)
+
+        assertEquals(QuranScreen.Reader, reader.screen)
+        assertNull("the bottom bar is hidden while reading", reader.activeTab)
+        assertEquals(QuranScreen.QuranIndex, reader.back().screen)
+    }
+
+    @Test
+    fun mushafOpenedFromTheIndexReturnsToTheIndex() {
+        val reader = QuranNavigationState()
+            .selectTab(QuranTab.QuranIndex)
+            .openMushaf(145)
+
+        assertEquals(QuranScreen.Mushaf, reader.screen)
+        assertEquals(QuranScreen.QuranIndex, reader.back().screen)
+    }
+
+    @Test
+    fun theMushafOriginSurvivesSavingAndRestoring() {
+        val state = QuranNavigationState()
+            .selectTab(QuranTab.QuranIndex)
+            .openMushaf(145)
+
+        val scope = object : SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        val saved = with(QuranNavigationState.Saver) { scope.save(state) }
+        val restored = saved?.let { QuranNavigationState.Saver.restore(it) }
+
+        assertEquals(QuranScreen.QuranIndex, restored?.back()?.screen)
+        assertEquals(145, restored?.mushafPage)
+    }
+
+    @Test
+    fun everyTabSelectionMapsToItsScreen() {
+        assertEquals(QuranScreen.Home, QuranNavigationState().selectTab(QuranTab.Home).screen)
+        assertEquals(
+            QuranScreen.QuranIndex,
+            QuranNavigationState().selectTab(QuranTab.QuranIndex).screen,
+        )
+        assertEquals(
+            QuranScreen.Bookmarks,
+            QuranNavigationState().selectTab(QuranTab.Bookmarks).screen,
+        )
+    }
+
+    @Test
     fun bookmarkAndIndexReadersStayConsistentAcrossGoToAndSurahSteps() {
         val viaBookmark = QuranNavigationState()
             .openBookmarks()
