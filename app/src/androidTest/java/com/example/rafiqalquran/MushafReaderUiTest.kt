@@ -171,17 +171,19 @@ class MushafReaderUiTest {
     @Test
     fun openingAnAyahReturnsToTheSameMushafPage() {
         openMushaf()
+        composeTestRule.onNodeWithText("الصفحة التالية").performClick()
+        waitForText(pageIndicator(2))
 
         composeTestRule.onNodeWithContentDescription("خيارات العرض").performClick()
         composeTestRule.onNodeWithText("آيات الصفحة").performClick()
-        waitForText("آيات صفحة ١")
-        composeTestRule.onNodeWithText("الفاتحة · الآية ١").performClick()
+        waitForText("آيات صفحة ٢")
+        composeTestRule.onNodeWithText("البقرة · الآية ١").performClick()
 
-        waitForText("السورة رقم ١")
+        waitForText("السورة رقم ٢")
         composeTestRule.onNodeWithContentDescription("رجوع").performClick()
 
-        waitForText(pageIndicator(1))
-        composeTestRule.onAllNodesWithText(pageIndicator(1))[0].assertIsDisplayed()
+        waitForText(pageIndicator(2))
+        composeTestRule.onAllNodesWithText(pageIndicator(2))[0].assertIsDisplayed()
     }
 
     private fun openMushaf() {
