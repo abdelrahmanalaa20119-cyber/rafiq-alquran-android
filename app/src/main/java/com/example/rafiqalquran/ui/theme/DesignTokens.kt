@@ -34,7 +34,6 @@ object RafiqSizes {
     val headerLogo = 44.dp
     val quickIcon = 42.dp
     val minTouchTarget = 48.dp
-    val bottomBarHeight = 80.dp
 }
 
 val RafiqShapes = Shapes(

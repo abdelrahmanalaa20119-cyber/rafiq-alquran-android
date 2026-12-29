@@ -2,7 +2,6 @@ package com.example.rafiqalquran.ui.quran
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -19,7 +18,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.rafiqalquran.R
-import com.example.rafiqalquran.ui.theme.RafiqSizes
 
 object QuranBottomBarTestTags {
     const val Bar = "quran_bottom_nav"
@@ -45,7 +43,7 @@ fun QuranBottomBar(
         Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
             NavigationBar(
-                modifier = Modifier.height(RafiqSizes.bottomBarHeight).testTag(QuranBottomBarTestTags.Bar),
+                modifier = Modifier.testTag(QuranBottomBarTestTags.Bar),
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 0.dp,
             ) {
