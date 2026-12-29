@@ -1,8 +1,8 @@
 package com.example.rafiqalquran.ui.quran
 
 import android.content.Context
+import android.content.res.Resources
 import android.graphics.BitmapFactory
-import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -50,14 +51,17 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.rafiqalquran.R
 import com.example.rafiqalquran.data.preferences.ThemeMode
@@ -82,13 +86,12 @@ data class ResolvedPosition(
 /** Stable semantics tags for the dashboard actions, used by Compose tests. */
 object HomeTestTags {
     const val Root = "home_root"
+    const val Hero = "home_hero"
     const val Continue = "home_continue_action"
     const val Start = "home_start_action"
     const val Mushaf = "home_mushaf_action"
-    const val QuickMushaf = "home_quick_mushaf"
     const val QuickSurahs = "home_quick_surahs"
     const val QuickBookmarks = "home_quick_bookmarks"
-    const val QuickContinue = "home_quick_continue"
     const val Theme = "home_theme"
 }
 
@@ -121,7 +124,9 @@ fun QuranHomeScreen(
             .background(MaterialTheme.colorScheme.background)
             .testTag(HomeTestTags.Root),
     ) {
+        val listState = rememberLazyListState()
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxHeight()
@@ -157,15 +162,10 @@ fun QuranHomeScreen(
             }
             item {
                 QuickAccess(
-                    savedPosition = savedPosition,
-                    mushafLastPage = mushafLastPage,
                     surahCount = surahCount,
                     bookmarkCount = bookmarkCount,
-                    onContinue = { savedPosition?.let { onContinueReading(it.reference) } },
-                    onStart = onStartReading,
                     onOpenSurahs = onOpenSurahs,
                     onOpenBookmarks = onOpenBookmarks,
-                    onOpenMushaf = onOpenMushaf,
                 )
             }
         }
@@ -269,115 +269,268 @@ private fun themeModeLabel(mode: ThemeMode): String = stringResource(
 private fun KaabaHero() {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val windowHeight = with(density) {
+        LocalWindowInfo.current.containerSize.height.toDp()
+    }
     val shape = RoundedCornerShape(RafiqRadii.hero)
+    val heroDescription = stringResource(R.string.home_hero_content_desc)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(RafiqSizes.heroHeight)
-            .clip(shape),
+            .clip(shape)
+            .testTag(HomeTestTags.Hero),
     ) {
+        val availableHeight = if (maxHeight < windowHeight) maxHeight else windowHeight
+        val heroHeightDp = heroHeight(maxWidth, availableHeight, density.fontScale)
         val targetWidth = with(density) { maxWidth.roundToPx() }
-        val bitmap by produceState<ImageBitmap?>(
-            initialValue = HeroImageCache.get(targetWidth),
-            targetWidth,
+        val targetHeight = with(density) { heroHeightDp.roundToPx() }
+        val key = remember(targetWidth, targetHeight) {
+            HeroKey(width = targetWidth, height = targetHeight)
+        }
+        val bitmap by produceState<HeroBitmap?>(
+            initialValue = HeroImageCache.get(key),
+            key,
         ) {
             if (value == null) {
-                val decoded = withContext(Dispatchers.IO) { decodeHero(context, targetWidth) }
-                if (decoded != null) HeroImageCache.put(targetWidth, decoded)
+                HeroImageCache.retainOnly(key)
+                val decoded = withContext(Dispatchers.IO) {
+                    decodeHero(context, targetWidth, targetHeight)
+                }
+                if (decoded != null) HeroImageCache.put(key, decoded)
                 value = decoded
             }
         }
-        val image = bitmap
-        if (image != null) {
-            Image(
-                bitmap = image,
-                contentDescription = stringResource(R.string.home_hero_content_desc),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
+        val image = bitmap?.image
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(heroHeightDp),
+        ) {
+            if (image != null) {
+                Image(
+                    bitmap = image,
+                    contentDescription = heroDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.primary)
+                        .semantics { contentDescription = heroDescription },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_launcher_monochrome),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.35f),
+                        modifier = Modifier.size(64.dp),
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Transparent, HeroScrim),
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(RafiqSpacing.xl),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_launcher_monochrome),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.35f),
-                    modifier = Modifier.size(64.dp),
+                Text(
+                    text = stringResource(R.string.home_hero_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = WarmSand,
+                )
+                Spacer(modifier = Modifier.height(RafiqSpacing.xs))
+                Text(
+                    text = stringResource(R.string.home_hero_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = WarmSand.copy(alpha = 0.86f),
+                )
+                Spacer(modifier = Modifier.height(RafiqSpacing.sm))
+                Text(
+                    text = stringResource(R.string.home_hero_credit),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HeroCredit,
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Transparent, HeroScrim),
-                    ),
-                ),
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(RafiqSpacing.xl),
-        ) {
-            Text(
-                text = stringResource(R.string.home_hero_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = WarmSand,
-            )
-            Spacer(modifier = Modifier.height(RafiqSpacing.xs))
-            Text(
-                text = stringResource(R.string.home_hero_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = WarmSand.copy(alpha = 0.86f),
-            )
-            Spacer(modifier = Modifier.height(RafiqSpacing.sm))
-            Text(
-                text = stringResource(R.string.home_hero_credit),
-                style = MaterialTheme.typography.labelSmall,
-                color = HeroCredit,
-            )
+    }
+}
+
+internal val HeroMinHeight = 220.dp
+internal val HeroMaxHeight = 360.dp
+
+/**
+ * Keeps the hero prominent without letting decoration push the reading actions below a short
+ * viewport. Width drives the portrait proportion; the viewport cap protects landscape and large
+ * font-scale devices.
+ */
+internal fun heroHeight(
+    width: Dp,
+    availableHeight: Dp,
+    fontScale: Float = 1f,
+): Dp {
+    val widthBased = width * 0.86f
+    val heightBased = if (availableHeight < 1000.dp) availableHeight * 0.44f else HeroMaxHeight
+    val minHeight = HeroMinHeight * fontScale.coerceIn(1f, 1.4f)
+    return widthBased.coerceAtMost(heightBased).coerceIn(minHeight, HeroMaxHeight)
+}
+
+internal data class HeroKey(val width: Int, val height: Int)
+
+internal data class HeroBitmap(
+    val image: ImageBitmap,
+    val allocationBytes: Int,
+)
+
+/**
+ * A deliberately small byte-bounded LRU. The hero has one visual variant at a time, so
+ * [putExclusive] drops older orientation/width variants instead of keeping them warm merely
+ * because they still fit under the byte budget.
+ */
+internal class ByteBoundedLruCache<K, V>(
+    private val maxBytes: Int,
+    private val sizeOf: (V) -> Int,
+) {
+    private val entries = LinkedHashMap<K, V>(16, 0.75f, true)
+    private var currentBytes = 0
+
+    init {
+        require(maxBytes > 0) { "maxBytes must be positive" }
+    }
+
+    @Synchronized
+    fun get(key: K): V? = entries[key]
+
+    @Synchronized
+    fun put(key: K, value: V) {
+        entries.remove(key)?.let { currentBytes -= sizeOf(it) }
+        entries[key] = value
+        currentBytes += sizeOf(value)
+        trimToSize()
+    }
+
+    @Synchronized
+    fun putExclusive(key: K, value: V) {
+        clear()
+        put(key, value)
+    }
+
+    @Synchronized
+    fun retainOnly(key: K) {
+        val iterator = entries.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.key != key) {
+                currentBytes -= sizeOf(entry.value)
+                iterator.remove()
+            }
+        }
+    }
+
+    @Synchronized
+    fun clear() {
+        entries.clear()
+        currentBytes = 0
+    }
+
+    @Synchronized
+    fun sizeBytes(): Int = currentBytes
+
+    @Synchronized
+    fun entryCount(): Int = entries.size
+
+    private fun trimToSize() {
+        val iterator = entries.entries.iterator()
+        while (currentBytes > maxBytes && iterator.hasNext()) {
+            val eldest = iterator.next()
+            currentBytes -= sizeOf(eldest.value)
+            iterator.remove()
         }
     }
 }
 
+/** 10 MiB holds the full 1080×1920 ARGB hero (about 8.3 MB) with headroom, but never two copies. */
+internal const val HeroCacheBudgetBytes = 10 * 1024 * 1024
+
 private object HeroImageCache {
-    private val cache = LruCache<Int, ImageBitmap>(2)
+    private val cache = ByteBoundedLruCache<HeroKey, HeroBitmap>(HeroCacheBudgetBytes) {
+        it.allocationBytes
+    }
 
-    fun get(width: Int): ImageBitmap? = cache.get(width)
+    fun get(key: HeroKey): HeroBitmap? = cache.get(key)
 
-    fun put(width: Int, bitmap: ImageBitmap) {
-        cache.put(width, bitmap)
+    fun put(key: HeroKey, bitmap: HeroBitmap) {
+        cache.putExclusive(key, bitmap)
+    }
+
+    fun retainOnly(key: HeroKey) {
+        cache.retainOnly(key)
     }
 }
 
-private fun decodeHero(context: Context, targetWidth: Int): ImageBitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeResource(context.resources, R.drawable.kaaba_hero_18274181, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-    val options = BitmapFactory.Options().apply {
-        inSampleSize = heroSampleSize(bounds.outWidth, targetWidth)
-        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
-    }
-    val bitmap = try {
-        BitmapFactory.decodeResource(context.resources, R.drawable.kaaba_hero_18274181, options)
+internal fun decodeHero(context: Context, targetWidth: Int, targetHeight: Int): HeroBitmap? {
+    return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeResource(context.resources, R.drawable.kaaba_hero_18274181, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = heroSampleSize(
+                sourceWidth = bounds.outWidth,
+                sourceHeight = bounds.outHeight,
+                targetWidth = targetWidth,
+                targetHeight = targetHeight,
+            )
+            inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        }
+        val bitmap = BitmapFactory.decodeResource(
+            context.resources,
+            R.drawable.kaaba_hero_18274181,
+            options,
+        ) ?: return null
+        HeroBitmap(
+            image = bitmap.asImageBitmap(),
+            allocationBytes = bitmap.allocationByteCount,
+        )
+    } catch (missing: Resources.NotFoundException) {
+        null
     } catch (io: IOException) {
         null
     } catch (oom: OutOfMemoryError) {
+        // The hero is optional. Keep this catch on the decode call only so an allocation failure
+        // falls back to the branded panel instead of crashing the home screen.
         null
-    } ?: return null
-    return bitmap.asImageBitmap()
+    }
 }
 
-internal fun heroSampleSize(width: Int, targetWidthPx: Int): Int {
-    if (targetWidthPx <= 0 || width <= targetWidthPx) return 1
+internal fun heroSampleSize(
+    sourceWidth: Int,
+    sourceHeight: Int,
+    targetWidth: Int,
+    targetHeight: Int,
+): Int {
+    if (targetWidth <= 0 || targetHeight <= 0) return 1
+    if (sourceWidth <= 0 || sourceHeight <= 0) return 1
+    return minOf(
+        heroAxisSampleSize(sourceWidth, targetWidth),
+        heroAxisSampleSize(sourceHeight, targetHeight),
+    )
+}
+
+private fun heroAxisSampleSize(source: Int, target: Int): Int {
+    if (source <= target) return 1
     var sample = 1
-    while (width / (sample * 2) >= targetWidthPx) sample *= 2
+    while (source / (sample * 2) >= target) sample *= 2
     return sample
 }
 
@@ -499,15 +652,10 @@ private fun MushafShortcutCard(
 
 @Composable
 private fun QuickAccess(
-    savedPosition: ResolvedPosition?,
-    mushafLastPage: Int,
     surahCount: Int,
     bookmarkCount: Int,
-    onContinue: () -> Unit,
-    onStart: () -> Unit,
     onOpenSurahs: () -> Unit,
     onOpenBookmarks: () -> Unit,
-    onOpenMushaf: () -> Unit,
 ) {
     Column {
         Text(
@@ -519,42 +667,11 @@ private fun QuickAccess(
         Spacer(modifier = Modifier.height(RafiqSpacing.md))
         Row(horizontalArrangement = Arrangement.spacedBy(RafiqSpacing.md)) {
             QuickTile(
-                label = stringResource(R.string.home_quick_mushaf),
-                supporting = stringResource(R.string.home_mushaf_page, arabicIndic(mushafLastPage)),
-                iconRes = R.drawable.ic_quran,
-                tag = HomeTestTags.QuickMushaf,
-                onClick = onOpenMushaf,
-                modifier = Modifier.weight(1f),
-            )
-            QuickTile(
                 label = stringResource(R.string.home_quick_surahs),
                 supporting = stringResource(R.string.quran_surah_count, arabicIndic(surahCount)),
                 iconRes = R.drawable.ic_search,
                 tag = HomeTestTags.QuickSurahs,
                 onClick = onOpenSurahs,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(modifier = Modifier.height(RafiqSpacing.md))
-        Row(horizontalArrangement = Arrangement.spacedBy(RafiqSpacing.md)) {
-            QuickTile(
-                label = if (savedPosition != null) {
-                    stringResource(R.string.home_quick_continue)
-                } else {
-                    stringResource(R.string.home_quick_start)
-                },
-                supporting = if (savedPosition != null) {
-                    stringResource(
-                        R.string.home_continue_reference,
-                        savedPosition.surahNameArabic,
-                        arabicIndic(savedPosition.reference.ayah),
-                    )
-                } else {
-                    stringResource(R.string.home_start_hint)
-                },
-                iconRes = R.drawable.ic_chevron_next,
-                tag = HomeTestTags.QuickContinue,
-                onClick = if (savedPosition != null) onContinue else onStart,
                 modifier = Modifier.weight(1f),
             )
             QuickTile(

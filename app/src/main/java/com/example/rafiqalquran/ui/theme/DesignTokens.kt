@@ -29,8 +29,6 @@ object RafiqRadii {
 object RafiqSizes {
     /** Reading-first content stays bounded on tablets instead of stretching edge to edge. */
     val contentMaxWidth = 760.dp
-    val heroHeight = 360.dp
-    val heroMinHeight = 280.dp
     val headerLogo = 44.dp
     val quickIcon = 42.dp
     val minTouchTarget = 48.dp
