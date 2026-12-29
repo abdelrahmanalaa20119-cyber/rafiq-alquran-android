@@ -26,15 +26,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,6 +73,7 @@ import com.example.rafiqalquran.R
 import com.example.rafiqalquran.data.preferences.MushafReadingMode
 import com.example.rafiqalquran.data.quran.KfgqpcPageIndex
 import com.example.rafiqalquran.data.quran.MadinahPage
+import com.example.rafiqalquran.data.quran.MushafNavigation
 import com.example.rafiqalquran.data.quran.MushafPageAssets
 import com.example.rafiqalquran.data.quran.MushafPages
 import com.example.rafiqalquran.data.quran.MushafSelection
@@ -115,8 +113,10 @@ fun MushafReaderScreen(
     modifier: Modifier = Modifier,
 ) {
     var selectedPage by rememberSaveable { mutableIntStateOf(MushafPageAssets.coercePage(initialPage)) }
-    var showGoTo by rememberSaveable { mutableStateOf(false) }
+    var showNavigate by rememberSaveable { mutableStateOf(false) }
     var showAyahs by rememberSaveable { mutableStateOf(false) }
+
+    val navigation = remember(pageIndex, content) { MushafNavigation(pageIndex, content) }
 
     val landscape = LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -140,7 +140,7 @@ fun MushafReaderScreen(
                 mode = mode,
                 onBack = onBack,
                 onModeChange = onModeChange,
-                onGoToPage = { showGoTo = true },
+                onNavigate = { showNavigate = true },
                 onShowAyahs = { showAyahs = true },
             )
 
@@ -167,11 +167,13 @@ fun MushafReaderScreen(
         }
     }
 
-    if (showGoTo) {
-        GoToPageDialog(
-            onDismiss = { showGoTo = false },
-            onConfirm = { page ->
-                showGoTo = false
+    if (showNavigate) {
+        MushafNavigationSheet(
+            navigation = navigation,
+            initialPage = selectedPage,
+            onDismiss = { showNavigate = false },
+            onNavigateToPage = { page ->
+                showNavigate = false
                 selectedPage = MushafPageAssets.coercePage(page)
             },
         )
@@ -427,7 +429,7 @@ private fun MushafTopBar(
     mode: MushafReadingMode,
     onBack: () -> Unit,
     onModeChange: (MushafReadingMode) -> Unit,
-    onGoToPage: () -> Unit,
+    onNavigate: () -> Unit,
     onShowAyahs: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -456,7 +458,7 @@ private fun MushafTopBar(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
             )
-            TextButton(onClick = onGoToPage, contentPadding = PaddingValues(horizontal = 8.dp)) {
+            TextButton(onClick = onNavigate, contentPadding = PaddingValues(horizontal = 8.dp)) {
                 Text(text = stringResource(R.string.mushaf_goto_short))
             }
             Box {
@@ -551,43 +553,6 @@ private fun MushafBottomBar(
     }
 }
 
-@Composable
-private fun GoToPageDialog(onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    val parsed = MushafPageNumber.parse(text)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.mushaf_go_to_page)) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { input -> text = MushafPageNumber.sanitizeInput(input) },
-                    singleLine = true,
-                    label = { Text(text = stringResource(R.string.mushaf_page_number_label)) },
-                )
-                if (text.isNotEmpty() && parsed == null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.mushaf_goto_invalid),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { parsed?.let(onConfirm) }, enabled = parsed != null) {
-                Text(text = stringResource(R.string.goto_action))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(text = stringResource(R.string.goto_close)) }
-        },
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AyahSheet(
@@ -601,16 +566,22 @@ private fun AyahSheet(
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(
-                text = if (page != null) {
-                    stringResource(R.string.mushaf_ayahs_of_page, arabicIndic(page.page))
-                } else {
-                    stringResource(R.string.mushaf_ayahs)
-                },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MushafColors.ink,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (page != null) {
+                        stringResource(R.string.mushaf_ayahs_of_page, arabicIndic(page.page))
+                    } else {
+                        stringResource(R.string.mushaf_ayahs)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MushafColors.ink,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.goto_close))
+                }
+            }
             Spacer(modifier = Modifier.height(8.dp))
             LazyColumn(modifier = Modifier.fillMaxWidth().height(420.dp)) {
                 items(ayahs, key = { it.reference.toString() }) { ayah ->

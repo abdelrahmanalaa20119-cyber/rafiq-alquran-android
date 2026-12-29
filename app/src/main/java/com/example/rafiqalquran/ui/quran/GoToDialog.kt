@@ -171,7 +171,7 @@ private fun GoToAction(onClick: () -> Unit) {
  * "increase, juz number" rather than an unlabelled chevron.
  */
 @Composable
-private fun Stepper(
+internal fun Stepper(
     label: String,
     value: Int,
     max: Int,
