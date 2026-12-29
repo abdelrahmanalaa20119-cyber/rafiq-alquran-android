@@ -84,7 +84,6 @@
     <string name="home_hero_subtitle">اقرأ، تدبّر، وواصل رحلتك</string>
     <string name="home_hero_content_desc">صورة الكعبة المشرفة وقت الغروب</string>
     <string name="home_hero_credit">تصوير: SULTAN · Pexels</string>
-    <string name="home_continue_reference">%1$s · الآية %2$s</string>
     <string name="home_start_title">ابدأ رحلتك مع القرآن</string>
     <string name="home_start_hint">افتح سورة الفاتحة وابدأ التلاوة</string>
     <string name="home_mushaf_description">آخر صفحة محفوظة</string>
@@ -92,8 +91,6 @@
     <string name="home_section_quick">وصول سريع</string>
     <string name="home_quick_mushaf">المصحف</string>
     <string name="home_quick_surahs">تصفح السور</string>
-    <string name="home_quick_continue">متابعة القراءة</string>
-    <string name="home_quick_start">ابدأ القراءة</string>
     <string name="home_bookmark_count">%1$s محفوظة</string>
     <string name="home_theme">المظهر</string>
     <string name="theme_system">حسب النظام</string>

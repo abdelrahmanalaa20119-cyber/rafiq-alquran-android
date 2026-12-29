@@ -1,6 +1,11 @@
 package com.example.rafiqalquran
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -11,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.rafiqalquran.data.RafiqContainerProvider
@@ -21,7 +28,9 @@ import com.example.rafiqalquran.data.quran.QuranCanonical
 import com.example.rafiqalquran.data.quran.QuranReference
 import com.example.rafiqalquran.ui.quran.HomeTestTags
 import com.example.rafiqalquran.ui.quran.QuranBottomBarTestTags
+import com.example.rafiqalquran.ui.quran.QuranHomeScreen
 import com.example.rafiqalquran.ui.quran.QuranIndexTestTags
+import com.example.rafiqalquran.ui.quran.ResolvedPosition
 import com.example.rafiqalquran.ui.theme.RafiqAlQuranTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -66,10 +75,31 @@ class Phase5AHomeUiTest {
         waitForText("البقرة")
         waitForText("الصفحة ١٤٥")
         composeTestRule.onNodeWithText("بيت الله الحرام").assertIsDisplayed()
+        composeTestRule.onNodeWithTag(HomeTestTags.Hero).assertIsDisplayed()
         composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo().assertIsDisplayed()
+        assertEquals(
+            "Continue Reading must have exactly one main action",
+            1,
+            composeTestRule.onAllNodesWithTag(HomeTestTags.Continue).fetchSemanticsNodes().size,
+        )
         composeTestRule.onNodeWithTag(HomeTestTags.Mushaf).performScrollTo().assertIsDisplayed()
+        assertEquals(
+            "the Mushaf shortcut must have exactly one main action",
+            1,
+            composeTestRule.onAllNodesWithTag(HomeTestTags.Mushaf).fetchSemanticsNodes().size,
+        )
         composeTestRule.onNodeWithTag(HomeTestTags.QuickSurahs).performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).performScrollTo().assertIsDisplayed()
+        assertTrue(
+            "Quick Access must not repeat Continue Reading",
+            composeTestRule.onAllNodesWithTag("home_quick_continue")
+                .fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "Quick Access must not repeat the Mushaf shortcut",
+            composeTestRule.onAllNodesWithTag("home_quick_mushaf")
+                .fetchSemanticsNodes().isEmpty(),
+        )
     }
 
     @Test
@@ -160,6 +190,58 @@ class Phase5AHomeUiTest {
         composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).assertIsDisplayed()
         composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Home).performClick()
         waitForTag(HomeTestTags.Root)
+    }
+
+    @Test
+    fun homeRendersAtNarrowWidthWithLargeFont() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 2f),
+            ) {
+                RafiqAlQuranTheme {
+                    QuranHomeScreen(
+                        savedPosition = ResolvedPosition(QuranReference(2, 255), "البقرة"),
+                        mushafLastPage = 145,
+                        surahCount = 114,
+                        bookmarkCount = 3,
+                        themeMode = ThemeMode.SYSTEM,
+                        onContinueReading = {},
+                        onStartReading = {},
+                        onOpenSurahs = {},
+                        onOpenBookmarks = {},
+                        onOpenMushaf = {},
+                        onThemeModeChange = {},
+                        modifier = Modifier.width(320.dp),
+                    )
+                }
+            }
+        }
+
+        waitForTag(HomeTestTags.Root)
+        composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun homeScrollAndQuranSearchSurviveTabSwitches() {
+        launchApp()
+
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).performClick()
+        waitForTag(QuranIndexTestTags.Root)
+        composeTestRule.onNodeWithTag(QuranIndexTestTags.Search).performClick()
+        composeTestRule.onNodeWithTag(QuranIndexTestTags.Search).performTextInput("البقرة")
+        waitForText("البقرة")
+
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Home).performClick()
+        waitForTag(HomeTestTags.Root)
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).performClick()
+        waitForTag(QuranIndexTestTags.Root)
+        composeTestRule.onNodeWithTag(QuranIndexTestTags.Search).assertTextEquals("البقرة")
     }
 
     @Test

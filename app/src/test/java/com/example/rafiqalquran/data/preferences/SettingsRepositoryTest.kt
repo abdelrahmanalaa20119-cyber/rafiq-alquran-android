@@ -53,6 +53,15 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun amoledThemeIsStoredAndReadBack() = runBlocking {
+        val repository = DataStoreSettingsRepository(createDataStore())
+
+        repository.setThemeMode(ThemeMode.AMOLED)
+
+        assertEquals(ThemeMode.AMOLED, repository.settings.first().themeMode)
+    }
+
+    @Test
     fun themeSurvivesDataStoreRecreation() = runBlocking {
         val file = File(context.filesDir, "settings-${UUID.randomUUID()}.preferences_pb")
 
