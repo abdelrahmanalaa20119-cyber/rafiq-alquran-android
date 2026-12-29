@@ -1,5 +1,9 @@
 package com.example.rafiqalquran
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,13 +15,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.rafiqalquran.data.RafiqContainerProvider
 import com.example.rafiqalquran.data.preferences.MushafReadingMode
 import com.example.rafiqalquran.data.quran.KfgqpcPageIndex
-import com.example.rafiqalquran.data.quran.QuranCanonical
 import com.example.rafiqalquran.data.quran.MushafNavigation
+import com.example.rafiqalquran.data.quran.QuranCanonical
 import com.example.rafiqalquran.data.quran.QuranContent
 import com.example.rafiqalquran.ui.quran.mushaf.MushafNavigationTags
 import com.example.rafiqalquran.ui.theme.RafiqAlQuranTheme
@@ -136,6 +142,30 @@ class MushafReaderUiTest {
         composeTestRule.onNodeWithTag(MushafNavigationTags.CONFIRM).performClick()
 
         waitForText(pageIndicator(expected))
+    }
+
+    @Test
+    fun navigationSheetRemainsScrollableToCloseOnNarrowLargeFontScreen() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 2f),
+            ) {
+                RafiqAlQuranTheme {
+                    RafiqApp(modifier = Modifier.width(320.dp))
+                }
+            }
+        }
+
+        waitForText("افتح المصحف")
+        composeTestRule.onNodeWithText("افتح المصحف").performScrollTo().performClick()
+        waitForText(pageIndicator(1))
+        composeTestRule.onNodeWithText("انتقال").performClick()
+        waitForText("الانتقال في المصحف")
+
+        composeTestRule.onNodeWithTag(MushafNavigationTags.CONTENT).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(MushafNavigationTags.CLOSE)
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
