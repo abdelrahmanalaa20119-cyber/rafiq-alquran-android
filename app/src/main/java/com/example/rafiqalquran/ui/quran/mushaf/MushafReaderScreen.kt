@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -130,7 +131,12 @@ fun MushafReaderScreen(
         onPageChanged(selectedPage)
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize().background(MushafColors.paper)) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MushafColors.paper)
+            .safeDrawingPadding(),
+    ) {
         val twoPage = MushafLayoutPolicy.useTwoPage(mode, landscape, maxWidth.value)
         val selection = remember(selectedPage, twoPage) { MushafSelection(selectedPage, twoPage) }
 

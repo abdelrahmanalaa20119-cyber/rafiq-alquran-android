@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -184,6 +186,10 @@ private fun HomeHeader(
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f),
+            ),
             modifier = Modifier.size(RafiqSizes.headerLogo),
         ) {
             Icon(
@@ -198,8 +204,8 @@ private fun HomeHeader(
         ) {
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
@@ -208,6 +214,14 @@ private fun HomeHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+            )
+            Box(
+                modifier = Modifier
+                    .padding(top = RafiqSpacing.sm)
+                    .width(RafiqSizes.heroAccentWidth)
+                    .height(RafiqSizes.heroAccentHeight)
+                    .background(MaterialTheme.colorScheme.tertiary)
+                    .clip(RoundedCornerShape(RafiqRadii.pill)),
             )
         }
         ThemeModeMenu(themeMode = themeMode, onThemeModeChange = onThemeModeChange)
@@ -277,6 +291,7 @@ private fun KaabaHero() {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f), shape)
             .clip(shape)
             .testTag(HomeTestTags.Hero),
     ) {
@@ -343,6 +358,14 @@ private fun KaabaHero() {
                     .align(Alignment.BottomStart)
                     .padding(RafiqSpacing.xl),
             ) {
+                Box(
+                    modifier = Modifier
+                        .width(RafiqSizes.heroAccentWidth)
+                        .height(RafiqSizes.heroAccentHeight)
+                        .background(MaterialTheme.colorScheme.tertiary)
+                        .clip(RoundedCornerShape(RafiqRadii.pill)),
+                )
+                Spacer(modifier = Modifier.height(RafiqSpacing.sm))
                 Text(
                     text = stringResource(R.string.home_hero_title),
                     style = MaterialTheme.typography.titleLarge,
@@ -543,20 +566,21 @@ private fun ContinueReadingCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(RafiqRadii.large),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.primaryContainer,
     ) {
-        Column(modifier = Modifier.padding(RafiqSpacing.lg)) {
+        Column(modifier = Modifier.padding(RafiqSpacing.xl)) {
             Text(
                 text = stringResource(R.string.home_continue_title),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.tertiary,
             )
             Spacer(modifier = Modifier.height(RafiqSpacing.xs))
             Text(
                 text = savedPosition?.surahNameArabic ?: stringResource(R.string.home_start_title),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -569,8 +593,8 @@ private fun ContinueReadingCard(
                 } else {
                     stringResource(R.string.home_start_hint)
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
             )
             Spacer(modifier = Modifier.height(RafiqSpacing.md))
             Button(
@@ -604,45 +628,49 @@ private fun MushafShortcutCard(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
     ) {
-        Row(
-            modifier = Modifier.padding(RafiqSpacing.lg),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(RafiqSizes.quickIcon),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_quran),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(10.dp),
-                )
+        Column(modifier = Modifier.padding(RafiqSpacing.lg)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.13f),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f),
+                    ),
+                    modifier = Modifier.size(RafiqSizes.quickIcon),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_quran),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.padding(10.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f).padding(horizontal = RafiqSpacing.md),
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_quick_mushaf),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.home_mushaf_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.home_mushaf_page, arabicIndic(lastPage)),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
             }
-            Column(
-                modifier = Modifier.weight(1f).padding(horizontal = RafiqSpacing.md),
-            ) {
-                Text(
-                    text = stringResource(R.string.home_quick_mushaf),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.home_mushaf_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(R.string.home_mushaf_page, arabicIndic(lastPage)),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
+            Spacer(modifier = Modifier.height(RafiqSpacing.md))
             OutlinedButton(
                 onClick = onOpenMushaf,
-                modifier = Modifier.testTag(HomeTestTags.Mushaf),
+                modifier = Modifier.fillMaxWidth().testTag(HomeTestTags.Mushaf),
             ) {
                 Text(text = stringResource(R.string.home_open_mushaf))
             }
@@ -658,12 +686,22 @@ private fun QuickAccess(
     onOpenBookmarks: () -> Unit,
 ) {
     Column {
-        Text(
-            text = stringResource(R.string.home_section_quick),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .width(RafiqSizes.heroAccentWidth)
+                    .height(RafiqSizes.heroAccentHeight)
+                    .background(MaterialTheme.colorScheme.tertiary)
+                    .clip(RoundedCornerShape(RafiqRadii.pill)),
+            )
+            Spacer(modifier = Modifier.width(RafiqSpacing.sm))
+            Text(
+                text = stringResource(R.string.home_section_quick),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
         Spacer(modifier = Modifier.height(RafiqSpacing.md))
         Row(horizontalArrangement = Arrangement.spacedBy(RafiqSpacing.md)) {
             QuickTile(
@@ -697,13 +735,13 @@ private fun QuickTile(
 ) {
     Surface(
         modifier = modifier
-            .heightIn(min = 96.dp)
+            .heightIn(min = 112.dp)
             .testTag(tag)
             .semantics(mergeDescendants = true) {}
             .clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(RafiqRadii.medium),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
     ) {
         Column(
             modifier = Modifier.padding(RafiqSpacing.md),
@@ -726,14 +764,14 @@ private fun QuickTile(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = supporting,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

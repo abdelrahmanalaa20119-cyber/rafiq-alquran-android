@@ -17,9 +17,26 @@ class ThemePaletteTest {
     }
 
     @Test
+    fun lightThemeUsesTheIvoryAndEmeraldIdentity() {
+        assertEquals(WarmSand, RafiqLightColors.background)
+        assertEquals(DarkInk, RafiqLightColors.onBackground)
+        assertEquals(DeepGreen, RafiqLightColors.primary)
+        assertEquals(DeepGreenSoft, RafiqLightColors.primaryContainer)
+    }
+
+    @Test
+    fun darkThemeKeepsTheWarmInkAndEmeraldHierarchy() {
+        assertEquals(NightPaper, RafiqDarkColors.background)
+        assertEquals(NightInk, RafiqDarkColors.onBackground)
+        assertEquals(DeepGreenSoft, RafiqDarkColors.primary)
+        assertEquals(DeepGreenNight, RafiqDarkColors.primaryContainer)
+    }
+
+    @Test
     fun amoledUsesTrueBlackSurfaces() {
         assertEquals(Color(0xFF000000), RafiqAmoledColors.background)
         assertEquals(Color(0xFF000000), RafiqAmoledColors.surface)
+        assertEquals(AmoledRaised, RafiqAmoledColors.surfaceVariant)
     }
 
     @Test

@@ -193,6 +193,33 @@ class Phase5AHomeUiTest {
     }
 
     @Test
+    fun homeRendersInLightTheme() {
+        setPreviewHome(darkTheme = false)
+
+        waitForTag(HomeTestTags.Root)
+        composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun homeRendersInDarkTheme() {
+        setPreviewHome(darkTheme = true)
+
+        waitForTag(HomeTestTags.Root)
+        composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun homeRendersInAmoledTheme() {
+        setPreviewHome(darkTheme = true, amoled = true)
+
+        waitForTag(HomeTestTags.Root)
+        composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun homeRendersAtNarrowWidthWithLargeFont() {
         composeTestRule.setContent {
             CompositionLocalProvider(
@@ -219,6 +246,7 @@ class Phase5AHomeUiTest {
 
         waitForTag(HomeTestTags.Root)
         composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag(HomeTestTags.Mushaf).performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).performScrollTo()
             .assertIsDisplayed()
     }
@@ -269,6 +297,30 @@ class Phase5AHomeUiTest {
         }
         runBlocking {
             assertEquals(ThemeMode.AMOLED, container.settings.settings.first().themeMode)
+        }
+    }
+
+    private fun setPreviewHome(darkTheme: Boolean, amoled: Boolean = false) {
+        composeTestRule.setContent {
+            RafiqAlQuranTheme(darkTheme = darkTheme, amoled = amoled) {
+                QuranHomeScreen(
+                    savedPosition = ResolvedPosition(QuranReference(2, 255), "البقرة"),
+                    mushafLastPage = 145,
+                    surahCount = 114,
+                    bookmarkCount = 3,
+                    themeMode = if (amoled) ThemeMode.AMOLED else if (darkTheme) {
+                        ThemeMode.DARK
+                    } else {
+                        ThemeMode.LIGHT
+                    },
+                    onContinueReading = {},
+                    onStartReading = {},
+                    onOpenSurahs = {},
+                    onOpenBookmarks = {},
+                    onOpenMushaf = {},
+                    onThemeModeChange = {},
+                )
+            }
         }
     }
 

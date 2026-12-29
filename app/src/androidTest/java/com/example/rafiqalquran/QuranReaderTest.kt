@@ -1,6 +1,7 @@
 package com.example.rafiqalquran
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -21,6 +22,7 @@ import com.example.rafiqalquran.ui.quran.QuranIndexTestTags
 import com.example.rafiqalquran.ui.theme.RafiqAlQuranTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -72,6 +74,27 @@ class QuranReaderTest {
         composeTestRule.onNodeWithContentDescription("رجوع").performClick()
         waitForTag(QuranIndexTestTags.Root)
         composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).assertIsDisplayed()
+    }
+
+    @Test
+    fun readerBookmarkControlKeepsAFullTouchTarget() {
+        launchApp()
+        openQuranIndex()
+        composeTestRule.onNodeWithText("الفاتحة").performClick()
+        waitForContentDescription("حفظ الآية")
+
+        val bounds = composeTestRule.onAllNodesWithContentDescription("حفظ الآية")[0]
+            .getUnclippedBoundsInRoot()
+        val minimumPx = 48f * context.resources.displayMetrics.density
+
+        assertTrue(
+            "the bookmark control must remain at least 48dp wide",
+            (bounds.right - bounds.left).value >= minimumPx - 0.5f,
+        )
+        assertTrue(
+            "the bookmark control must remain at least 48dp tall",
+            (bounds.bottom - bounds.top).value >= minimumPx - 0.5f,
+        )
     }
 
     @Test
