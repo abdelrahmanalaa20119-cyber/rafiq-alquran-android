@@ -55,6 +55,15 @@ class AppResourcesTest {
             "bookmarks_remove",
             "quran_loading",
             "quran_load_failed",
+            "home_daily_title",
+            "home_daily_progress",
+            "home_daily_goal",
+            "home_daily_edit_goal",
+            "home_daily_goal_confirm",
+            "home_streak_current",
+            "home_streak_best",
+            "home_streak_info_action",
+            "home_streak_info_body",
         ).forEach { name ->
             assertTrue("strings.xml must declare $name", xml.contains("name=\"$name\""))
         }

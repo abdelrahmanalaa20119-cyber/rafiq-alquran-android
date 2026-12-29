@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,22 +27,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,9 +71,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.example.rafiqalquran.R
 import com.example.rafiqalquran.data.preferences.ThemeMode
 import com.example.rafiqalquran.data.quran.QuranReference
+import com.example.rafiqalquran.data.reading.DEFAULT_DAILY_GOAL_PAGES
+import com.example.rafiqalquran.data.reading.MAX_DAILY_GOAL_PAGES
+import com.example.rafiqalquran.data.reading.ReadingActivity
 import com.example.rafiqalquran.ui.theme.HeroCredit
 import com.example.rafiqalquran.ui.theme.HeroScrim
 import com.example.rafiqalquran.ui.theme.RafiqAlQuranTheme
@@ -95,6 +105,12 @@ object HomeTestTags {
     const val QuickSurahs = "home_quick_surahs"
     const val QuickBookmarks = "home_quick_bookmarks"
     const val Theme = "home_theme"
+    const val DailyProgress = "home_daily_progress"
+    const val GoalEdit = "home_daily_goal_edit"
+    const val GoalConfirm = "home_daily_goal_confirm"
+    const val GoalCancel = "home_daily_goal_cancel"
+    const val StreakInfo = "home_streak_info"
+    const val StreakInfoClose = "home_streak_info_close"
 }
 
 /**
@@ -112,12 +128,14 @@ fun QuranHomeScreen(
     surahCount: Int,
     bookmarkCount: Int,
     themeMode: ThemeMode,
+    readingActivity: ReadingActivity,
     onContinueReading: (QuranReference) -> Unit,
     onStartReading: () -> Unit,
     onOpenSurahs: () -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenMushaf: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onDailyGoalChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -160,6 +178,12 @@ fun QuranHomeScreen(
                 MushafShortcutCard(
                     lastPage = mushafLastPage,
                     onOpenMushaf = onOpenMushaf,
+                )
+            }
+            item {
+                DailyProgressCard(
+                    activity = readingActivity,
+                    onDailyGoalChange = onDailyGoalChange,
                 )
             }
             item {
@@ -679,6 +703,245 @@ private fun MushafShortcutCard(
 }
 
 @Composable
+private fun DailyProgressCard(
+    activity: ReadingActivity,
+    onDailyGoalChange: (Int) -> Unit,
+) {
+    var showGoalEditor by rememberSaveable { mutableStateOf(false) }
+    var showStreakInfo by rememberSaveable { mutableStateOf(false) }
+    val progress = (activity.todayPageCount.toFloat() / activity.goalPages.toFloat())
+        .coerceIn(0f, 1f)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag(HomeTestTags.DailyProgress),
+        shape = RoundedCornerShape(RafiqRadii.large),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+    ) {
+        Column(modifier = Modifier.padding(RafiqSpacing.xl)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.home_daily_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(RafiqSpacing.sm))
+                TextButton(
+                    onClick = { showGoalEditor = true },
+                    modifier = Modifier.testTag(HomeTestTags.GoalEdit),
+                ) {
+                    Text(text = stringResource(R.string.home_daily_edit_goal))
+                }
+            }
+            Spacer(modifier = Modifier.height(RafiqSpacing.sm))
+            Text(
+                text = stringResource(
+                    R.string.home_daily_progress,
+                    arabicIndic(activity.todayPageCount),
+                    arabicIndic(activity.goalPages),
+                ),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(modifier = Modifier.height(RafiqSpacing.sm))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(RafiqRadii.pill))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.tertiary),
+                )
+            }
+            Spacer(modifier = Modifier.height(RafiqSpacing.sm))
+            Text(
+                text = if (activity.isGoalMet) {
+                    stringResource(R.string.home_daily_complete)
+                } else {
+                    stringResource(
+                        R.string.home_daily_remaining,
+                        arabicIndic(activity.remainingPages),
+                    )
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(
+                    R.string.home_daily_goal,
+                    arabicIndic(activity.goalPages),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(RafiqSpacing.md))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+            Spacer(modifier = Modifier.height(RafiqSpacing.sm))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (activity.completedDays == 0) {
+                        Text(
+                            text = stringResource(R.string.home_streak_none),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(
+                                R.string.home_streak_current,
+                                arabicIndic(activity.currentStreak),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.home_streak_best,
+                                arabicIndic(activity.bestStreak),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = { showStreakInfo = true },
+                    modifier = Modifier.testTag(HomeTestTags.StreakInfo),
+                ) {
+                    Text(text = stringResource(R.string.home_streak_info_action))
+                }
+            }
+        }
+    }
+
+    if (showGoalEditor) {
+        DailyGoalDialog(
+            currentGoal = activity.goalPages,
+            onDismiss = { showGoalEditor = false },
+            onConfirm = { goal ->
+                showGoalEditor = false
+                onDailyGoalChange(goal)
+            },
+        )
+    }
+
+    if (showStreakInfo) {
+        StreakInfoDialog(onDismiss = { showStreakInfo = false })
+    }
+}
+
+@Composable
+private fun DailyGoalDialog(
+    currentGoal: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    var goal by rememberSaveable { mutableIntStateOf(currentGoal) }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            tonalElevation = 6.dp,
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 600.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(RafiqSpacing.xl),
+            ) {
+                Text(
+                    text = stringResource(R.string.home_daily_goal_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(RafiqSpacing.sm))
+                Text(
+                    text = stringResource(R.string.home_daily_goal_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(RafiqSpacing.sm))
+                Stepper(
+                    label = stringResource(R.string.home_daily_goal_label),
+                    value = goal,
+                    max = MAX_DAILY_GOAL_PAGES,
+                    detail = null,
+                    onValue = { goal = it },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag(HomeTestTags.GoalCancel),
+                    ) {
+                        Text(text = stringResource(R.string.home_daily_goal_cancel))
+                    }
+                    Spacer(modifier = Modifier.width(RafiqSpacing.sm))
+                    Button(
+                        onClick = { onConfirm(goal) },
+                        modifier = Modifier.testTag(HomeTestTags.GoalConfirm),
+                    ) {
+                        Text(text = stringResource(R.string.home_daily_goal_confirm))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreakInfoDialog(onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            tonalElevation = 6.dp,
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(RafiqSpacing.xl),
+            ) {
+                Text(
+                    text = stringResource(R.string.home_streak_info_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(RafiqSpacing.md))
+                Text(
+                    text = stringResource(R.string.home_streak_info_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(RafiqSpacing.lg))
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(HomeTestTags.StreakInfoClose),
+                ) {
+                    Text(text = stringResource(R.string.home_streak_info_close))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun QuickAccess(
     surahCount: Int,
     bookmarkCount: Int,
@@ -788,12 +1051,14 @@ private fun QuranHomePreview() {
             surahCount = 114,
             bookmarkCount = 3,
             themeMode = ThemeMode.SYSTEM,
+            readingActivity = ReadingActivity.empty(goalPages = DEFAULT_DAILY_GOAL_PAGES),
             onContinueReading = {},
             onStartReading = {},
             onOpenSurahs = {},
             onOpenBookmarks = {},
             onOpenMushaf = {},
             onThemeModeChange = {},
+            onDailyGoalChange = {},
         )
     }
 }

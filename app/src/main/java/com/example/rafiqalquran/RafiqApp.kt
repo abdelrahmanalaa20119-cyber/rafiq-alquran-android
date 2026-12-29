@@ -43,6 +43,8 @@ import com.example.rafiqalquran.data.preferences.AppSettings
 import com.example.rafiqalquran.data.preferences.MushafReadingMode
 import com.example.rafiqalquran.data.quran.KfgqpcPageIndex
 import com.example.rafiqalquran.data.quran.QuranContent
+import com.example.rafiqalquran.data.quran.QuranReference
+import com.example.rafiqalquran.data.reading.ReadingActivity
 import com.example.rafiqalquran.startup.StartupRecoveryCoordinator
 import com.example.rafiqalquran.ui.quran.BookmarksScreen
 import com.example.rafiqalquran.ui.quran.GoToDialog
@@ -175,6 +177,35 @@ private fun QuranNavigation(
         mutableStateOf(QuranNavigationState())
     }
 
+    val readingActivity by container.readingActivity.activity.collectAsState(
+        initial = ReadingActivity.empty(),
+    )
+    val needsPageIndex = navigation.screen == QuranScreen.Reader ||
+        navigation.screen == QuranScreen.Mushaf
+    val pageIndexState by produceState<KfgqpcPageIndex?>(
+        initialValue = null,
+        container,
+        needsPageIndex,
+    ) {
+        if (!needsPageIndex) return@produceState
+        value = try {
+            container.mushafPages.pageIndex()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            null
+        }
+    }
+    val pageIndex = pageIndexState
+
+    val recordPrintedPage: suspend (QuranReference) -> Unit = { reference ->
+        pageIndex?.let { index ->
+            session.printedPageOf(index, reference)?.let { page ->
+                container.readingActivity.recordPageVisit(page)
+            }
+        }
+    }
+
     BackHandler(enabled = navigation.screen != QuranScreen.Home) { navigation = navigation.back() }
 
     val activeTab = navigation.activeTab
@@ -215,6 +246,7 @@ private fun QuranNavigation(
                             surahCount = session.surahs.size,
                             bookmarkCount = bookmarks.size,
                             themeMode = appSettings.themeMode,
+                            readingActivity = readingActivity,
                             onContinueReading = { position ->
                                 navigation = navigation.continueReading(position)
                             },
@@ -230,6 +262,9 @@ private fun QuranNavigation(
                             },
                             onThemeModeChange = { mode ->
                                 scope.launch { container.settings.setThemeMode(mode) }
+                            },
+                            onDailyGoalChange = { goal ->
+                                scope.launch { container.readingActivity.setDailyGoalPages(goal) }
                             },
                             modifier = Modifier.padding(innerPadding),
                         )
@@ -295,6 +330,13 @@ private fun QuranNavigation(
                             ?: session.firstAyahOf(navigation.readerSurah)
                         if (target != null) session.savePosition(target)
                     }
+                    LaunchedEffect(navigation.readerSurah, navigation.readerTargetAyah, pageIndex) {
+                        if (pageIndex == null) return@LaunchedEffect
+                        val target = navigation.readerTarget
+                            ?: session.firstAyahOf(navigation.readerSurah)
+                            ?: return@LaunchedEffect
+                        recordPrintedPage(target)
+                    }
 
                     SurahReaderScreen(
                         surah = surah,
@@ -312,7 +354,10 @@ private fun QuranNavigation(
                             scope.launch { session.toggleBookmark(reference) }
                         },
                         onPositionChanged = { reference ->
-                            scope.launch { session.savePosition(reference) }
+                            scope.launch {
+                                session.savePosition(reference)
+                                recordPrintedPage(reference)
+                            }
                         },
                         modifier = modifier,
                     )
@@ -333,16 +378,6 @@ private fun QuranNavigation(
 
             QuranScreen.Mushaf -> {
                 val appSettings by container.settings.settings.collectAsState(initial = AppSettings())
-                val pageIndexState by produceState<KfgqpcPageIndex?>(initialValue = null, container) {
-                    value = try {
-                        container.mushafPages.pageIndex()
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (error: Exception) {
-                        null
-                    }
-                }
-                val pageIndex = pageIndexState
                 if (pageIndex == null) {
                     CenteredMessage(
                         message = stringResource(R.string.quran_loading),
@@ -360,7 +395,10 @@ private fun QuranNavigation(
                         },
                         onPageChanged = { page ->
                             navigation = navigation.mushafTo(page)
-                            scope.launch { container.settings.setMushafLastPage(page) }
+                            scope.launch {
+                                container.settings.setMushafLastPage(page)
+                                container.readingActivity.recordPageVisit(page)
+                            }
                         },
                         onOpenAyah = { reference -> navigation = navigation.goTo(reference) },
                         onBack = { navigation = navigation.back() },

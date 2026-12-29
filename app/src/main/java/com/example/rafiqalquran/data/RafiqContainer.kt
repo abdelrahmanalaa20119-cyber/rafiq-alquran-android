@@ -6,6 +6,8 @@ import com.example.rafiqalquran.data.preferences.SettingsDataStoreProvider
 import com.example.rafiqalquran.data.preferences.SettingsRepository
 import com.example.rafiqalquran.data.quran.MushafPageRepository
 import com.example.rafiqalquran.data.quran.QuranContentRepository
+import com.example.rafiqalquran.data.reading.ReadingActivityDataStoreProvider
+import com.example.rafiqalquran.data.reading.ReadingActivityRepository
 import com.example.rafiqalquran.data.repository.BookmarkRepository
 import com.example.rafiqalquran.data.repository.DefaultBookmarkRepository
 import com.example.rafiqalquran.data.repository.DefaultReadingProgressRepository
@@ -24,6 +26,7 @@ class RafiqContainer(
     val bookmarks: BookmarkRepository,
     val mushafPages: MushafPageRepository,
     val settings: SettingsRepository,
+    val readingActivity: ReadingActivityRepository,
 ) {
 
     companion object {
@@ -37,6 +40,7 @@ class RafiqContainer(
                 bookmarks = DefaultBookmarkRepository(database.bookmarkDao()),
                 mushafPages = MushafPageRepository.from(application),
                 settings = SettingsDataStoreProvider.settingsRepository(application),
+                readingActivity = ReadingActivityDataStoreProvider.repository(application),
             )
         }
     }
