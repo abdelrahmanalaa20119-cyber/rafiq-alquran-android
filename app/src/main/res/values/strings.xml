@@ -59,7 +59,6 @@
 
     <string name="home_open_mushaf">افتح المصحف</string>
     <string name="mushaf_page_indicator">صفحة %1$s من %2$s</string>
-    <string name="mushaf_go_to_page">انتقال إلى صفحة</string>
     <string name="mushaf_page_number_label">رقم الصفحة (1–604)</string>
     <string name="mushaf_goto_invalid">أدخل رقم صفحة بين 1 و604.</string>
     <string name="mushaf_ayahs">آيات الصفحة</string>
@@ -75,4 +74,11 @@
     <string name="mushaf_more_options">خيارات العرض</string>
     <string name="mushaf_page_error">تعذّر فتح هذه الصفحة.</string>
     <string name="mushaf_retry">إعادة المحاولة</string>
+    <string name="mushaf_nav_title">الانتقال في المصحف</string>
+    <string name="mushaf_nav_page">صفحة</string>
+    <string name="mushaf_nav_surah">سورة</string>
+    <string name="mushaf_nav_juz">جزء</string>
+    <string name="mushaf_nav_hizb">حزب</string>
+    <string name="mushaf_target_page">الصفحة %1$s</string>
+    <string name="mushaf_nav_no_target">لا يوجد موضع مطابق في هذه النسخة.</string>
 </resources>
