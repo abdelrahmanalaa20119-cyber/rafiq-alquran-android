@@ -26,6 +26,7 @@ import com.example.rafiqalquran.data.preferences.ThemeMode
 import com.example.rafiqalquran.data.quran.AyahLocation
 import com.example.rafiqalquran.data.quran.QuranCanonical
 import com.example.rafiqalquran.data.quran.QuranReference
+import com.example.rafiqalquran.data.reading.ReadingActivity
 import com.example.rafiqalquran.ui.quran.HomeTestTags
 import com.example.rafiqalquran.ui.quran.QuranBottomBarTestTags
 import com.example.rafiqalquran.ui.quran.QuranHomeScreen
@@ -193,6 +194,90 @@ class Phase5AHomeUiTest {
     }
 
     @Test
+    fun openingTheTextReaderRecordsItsPrintedPage() {
+        saveProgress(6, 131)
+        val expectedPage = runBlocking {
+            container.mushafPages.pageIndex().pageNumberOf(
+                container.quran.content(),
+                QuranReference(6, 131),
+            ) ?: error("6:131 must map to a printed page")
+        }
+        launchApp()
+
+        composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo().performClick()
+        waitForText("السورة رقم ٦")
+        waitForActivityPage(expectedPage)
+        composeTestRule.onNodeWithContentDescription("رجوع").performClick()
+        waitForTag(HomeTestTags.DailyProgress)
+    }
+
+    @Test
+    fun openingTheMushafRecordsTheSelectedPrintedPage() {
+        setMushafPage(145)
+        launchApp()
+
+        composeTestRule.onNodeWithTag(HomeTestTags.Mushaf).performScrollTo().performClick()
+        waitForText("صفحة ١٤٥ من ٦٠٤")
+        waitForActivityPage(145)
+        composeTestRule.onNodeWithContentDescription("رجوع").performClick()
+        waitForTag(HomeTestTags.DailyProgress)
+    }
+
+    @Test
+    fun dailyProgressShowsOnlyTheProvidedStoredActivity() {
+        setPreviewHome(
+            darkTheme = false,
+            activity = ReadingActivity(
+                todayEpochDay = 0L,
+                todayPages = setOf(145),
+                goalPages = 2,
+                currentStreak = 2,
+                bestStreak = 5,
+                completedDays = 4,
+            ),
+        )
+
+        waitForTag(HomeTestTags.DailyProgress)
+        composeTestRule.onNodeWithText("١ من ٢ صفحة").assertIsDisplayed()
+        composeTestRule.onNodeWithText("بقيت ١ صفحة للهدف").assertIsDisplayed()
+        composeTestRule.onNodeWithText("السلسلة الحالية: ٢ يوم").assertIsDisplayed()
+        composeTestRule.onNodeWithText("أفضل سلسلة: ٥ يوم").assertIsDisplayed()
+    }
+
+    @Test
+    fun dailyGoalEditorAdjustsAndSubmitsTheTarget() {
+        var requestedGoal = 0
+        setPreviewHome(
+            darkTheme = false,
+            activity = ReadingActivity.empty(goalPages = 2),
+            onDailyGoalChange = { requestedGoal = it },
+        )
+
+        waitForTag(HomeTestTags.DailyProgress)
+        composeTestRule.onNodeWithTag(HomeTestTags.GoalEdit).performScrollTo().performClick()
+        waitForTag(HomeTestTags.GoalConfirm)
+        composeTestRule.onNodeWithContentDescription("زيادة الصفحات يوميًا").performClick()
+        composeTestRule.onNodeWithTag(HomeTestTags.GoalConfirm).performClick()
+
+        assertEquals(3, requestedGoal)
+    }
+
+    @Test
+    fun streakInformationDialogExplainsTheCalculation() {
+        setPreviewHome(darkTheme = false)
+
+        waitForTag(HomeTestTags.DailyProgress)
+        composeTestRule.onNodeWithTag(HomeTestTags.StreakInfo).performScrollTo().performClick()
+        waitForTag(HomeTestTags.StreakInfoClose)
+        composeTestRule.onNodeWithText(
+            "تُحتسب السلسلة من الأيام المحفوظة التي بلغت فيها هدف الصفحات اليومي. " +
+                "لا تُضاف أيام أو نقاط غير مسجلة، ولا تُحتسب زيارة الصفحة نفسها " +
+                "أكثر من مرة في اليوم. تُحفظ البيانات محليًا فقط.",
+        ).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(HomeTestTags.StreakInfoClose).performClick()
+    }
+
+    @Test
     fun homeRendersInLightTheme() {
         setPreviewHome(darkTheme = false)
 
@@ -232,12 +317,14 @@ class Phase5AHomeUiTest {
                         surahCount = 114,
                         bookmarkCount = 3,
                         themeMode = ThemeMode.SYSTEM,
+                        readingActivity = ReadingActivity.empty(goalPages = 2),
                         onContinueReading = {},
                         onStartReading = {},
                         onOpenSurahs = {},
                         onOpenBookmarks = {},
                         onOpenMushaf = {},
                         onThemeModeChange = {},
+                        onDailyGoalChange = {},
                         modifier = Modifier.width(320.dp),
                     )
                 }
@@ -247,6 +334,9 @@ class Phase5AHomeUiTest {
         waitForTag(HomeTestTags.Root)
         composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag(HomeTestTags.Mushaf).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag(HomeTestTags.DailyProgress).performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag(HomeTestTags.GoalEdit).assertIsDisplayed()
         composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).performScrollTo()
             .assertIsDisplayed()
     }
@@ -300,7 +390,12 @@ class Phase5AHomeUiTest {
         }
     }
 
-    private fun setPreviewHome(darkTheme: Boolean, amoled: Boolean = false) {
+    private fun setPreviewHome(
+        darkTheme: Boolean,
+        amoled: Boolean = false,
+        activity: ReadingActivity = ReadingActivity.empty(goalPages = 2),
+        onDailyGoalChange: (Int) -> Unit = {},
+    ) {
         composeTestRule.setContent {
             RafiqAlQuranTheme(darkTheme = darkTheme, amoled = amoled) {
                 QuranHomeScreen(
@@ -313,12 +408,14 @@ class Phase5AHomeUiTest {
                     } else {
                         ThemeMode.LIGHT
                     },
+                    readingActivity = activity,
                     onContinueReading = {},
                     onStartReading = {},
                     onOpenSurahs = {},
                     onOpenBookmarks = {},
                     onOpenMushaf = {},
                     onThemeModeChange = {},
+                    onDailyGoalChange = onDailyGoalChange,
                 )
             }
         }
@@ -353,6 +450,14 @@ class Phase5AHomeUiTest {
 
     private fun setMushafPage(page: Int) {
         runBlocking { container.settings.setMushafLastPage(page) }
+    }
+
+    private fun waitForActivityPage(page: Int) {
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            runBlocking {
+                page in container.readingActivity.activity.first().todayPages
+            }
+        }
     }
 
     private fun waitForText(text: String) {

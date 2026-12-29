@@ -5,6 +5,7 @@ import com.example.rafiqalquran.data.DataResult
 import com.example.rafiqalquran.data.local.entity.BookmarkEntity
 import com.example.rafiqalquran.data.local.entity.ReadingProgressEntity
 import com.example.rafiqalquran.data.quran.AyahLocation
+import com.example.rafiqalquran.data.quran.KfgqpcPageIndex
 import com.example.rafiqalquran.data.quran.QuranAyah
 import com.example.rafiqalquran.data.quran.QuranCanonical
 import com.example.rafiqalquran.data.quran.QuranContent
@@ -68,6 +69,15 @@ class QuranReadingSession(
         val ayah = content.ayah(reference) ?: return null
         return ayah.ayah - 1
     }
+
+    /**
+     * The verified KFGQPC 1441 printed page on which [reference] begins.
+     *
+     * The mapping is deliberately delegated to [KfgqpcPageIndex], never inferred from Tanzil page
+     * metadata. A nonexistent reference returns null rather than an arbitrary page.
+     */
+    fun printedPageOf(pageIndex: KfgqpcPageIndex, reference: QuranReference): Int? =
+        pageIndex.pageNumberOf(content, reference)
 
     fun observePosition(): Flow<ReadingProgressEntity?> = progress.observe(sourceId)
 

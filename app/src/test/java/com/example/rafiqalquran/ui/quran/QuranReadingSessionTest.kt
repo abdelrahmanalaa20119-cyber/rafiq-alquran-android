@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.rafiqalquran.data.DataError
 import com.example.rafiqalquran.data.DataResult
 import com.example.rafiqalquran.data.local.RafiqDatabase
+import com.example.rafiqalquran.data.quran.KfgqpcEdition
+import com.example.rafiqalquran.data.quran.KfgqpcPageIndexParser
 import com.example.rafiqalquran.data.quran.QuranCanonical
 import com.example.rafiqalquran.data.quran.QuranReference
 import com.example.rafiqalquran.data.quran.QuranTestAssets
@@ -279,6 +281,19 @@ class QuranReadingSessionTest {
         assertEquals(1, session.previousSurah(2))
         assertNull("the mushaf ends at surah 114", session.nextSurah(114))
         assertNull("the mushaf starts at surah 1", session.previousSurah(1))
+    }
+
+    @Test
+    fun textReaderReferenceMapsToTheVerifiedPrintedPage() {
+        val pageIndex = KfgqpcPageIndexParser.parse(
+            QuranTestAssets.text(KfgqpcEdition.PAGE_INDEX_ASSET_PATH),
+        )
+
+        assertEquals(1, session.printedPageOf(pageIndex, QuranReference(1, 1)))
+        assertEquals(145, session.printedPageOf(pageIndex, QuranReference(6, 131)))
+        assertEquals(591, session.printedPageOf(pageIndex, QuranReference(86, 17)))
+        assertEquals(592, session.printedPageOf(pageIndex, QuranReference(87, 11)))
+        assertNull(session.printedPageOf(pageIndex, QuranReference(1, 8)))
     }
 
     @Test
