@@ -2,6 +2,7 @@ package com.example.rafiqalquran
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.rafiqalquran.data.RafiqContainerProvider
@@ -29,8 +31,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Drives the real reading experience on a device: home tab, Quran index, reader, bookmark and
- * bookmark list. Stored user state is cleared first so assertions do not depend on earlier runs.
+ * Drives the real reading experience on a device: home quick access, Quran index, reader, bookmark
+ * and bookmark list. Stored user state is cleared first so assertions do not depend on earlier runs.
  */
 @RunWith(AndroidJUnit4::class)
 class QuranReaderTest {
@@ -54,7 +56,7 @@ class QuranReaderTest {
     }
 
     @Test
-    fun theQuranTabShowsTheSurahIndexFromTheBundledEdition() {
+    fun homeQuickAccessShowsTheSurahIndexFromTheBundledEdition() {
         launchApp()
         openQuranIndex()
 
@@ -62,7 +64,7 @@ class QuranReaderTest {
     }
 
     @Test
-    fun openingASurahShowsItsAyahsAndBackReturnsToTheQuranTab() {
+    fun openingASurahShowsItsAyahsAndBackReturnsToTheSurahIndex() {
         launchApp()
         openQuranIndex()
         composeTestRule.onNodeWithText("الفاتحة").performClick()
@@ -73,7 +75,7 @@ class QuranReaderTest {
 
         composeTestRule.onNodeWithContentDescription("رجوع").performClick()
         waitForTag(QuranIndexTestTags.Root)
-        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Home).assertIsDisplayed()
     }
 
     @Test
@@ -109,7 +111,11 @@ class QuranReaderTest {
 
         composeTestRule.onNodeWithContentDescription("رجوع").performClick()
         waitForTag(QuranIndexTestTags.Root)
-        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Bookmarks).performClick()
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Home).performClick()
+        waitForTag(HomeTestTags.Root)
+        composeTestRule.onNodeWithTag(HomeTestTags.List)
+            .performScrollToNode(hasTestTag(HomeTestTags.QuickBookmarks))
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).performClick()
 
         waitForText("الفاتحة · الآية ١")
         composeTestRule.onNodeWithText("الفاتحة · الآية ١").assertIsDisplayed()
@@ -126,7 +132,11 @@ class QuranReaderTest {
 
         composeTestRule.onNodeWithContentDescription("رجوع").performClick()
         waitForTag(QuranIndexTestTags.Root)
-        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Bookmarks).performClick()
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Home).performClick()
+        waitForTag(HomeTestTags.Root)
+        composeTestRule.onNodeWithTag(HomeTestTags.List)
+            .performScrollToNode(hasTestTag(HomeTestTags.QuickBookmarks))
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).performClick()
         waitForText("الفاتحة · الآية ١")
         composeTestRule.onNodeWithText("الفاتحة · الآية ١").performClick()
         waitForContentDescription("حفظ الآية")
@@ -146,7 +156,9 @@ class QuranReaderTest {
     }
 
     private fun openQuranIndex() {
-        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).performClick()
+        composeTestRule.onNodeWithTag(HomeTestTags.List)
+            .performScrollToNode(hasTestTag(HomeTestTags.QuickSurahs))
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickSurahs).performClick()
         waitForTag(QuranIndexTestTags.Root)
         waitForText("الفاتحة")
     }

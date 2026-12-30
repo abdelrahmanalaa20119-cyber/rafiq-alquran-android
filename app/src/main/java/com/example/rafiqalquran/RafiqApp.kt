@@ -49,6 +49,7 @@ import com.example.rafiqalquran.startup.StartupRecoveryCoordinator
 import com.example.rafiqalquran.ui.quran.BookmarksScreen
 import com.example.rafiqalquran.ui.quran.GoToDialog
 import com.example.rafiqalquran.ui.quran.QuranBottomBar
+import com.example.rafiqalquran.ui.quran.QuranBottomDestination
 import com.example.rafiqalquran.ui.quran.QuranHomeScreen
 import com.example.rafiqalquran.ui.quran.QuranIndexScreen
 import com.example.rafiqalquran.ui.quran.QuranNavigationState
@@ -180,6 +181,7 @@ private fun QuranNavigation(
     val readingActivity by container.readingActivity.activity.collectAsState(
         initial = ReadingActivity.empty(),
     )
+    val appSettings by container.settings.settings.collectAsState(initial = AppSettings())
     val needsPageIndex = navigation.screen == QuranScreen.Reader ||
         navigation.screen == QuranScreen.Mushaf
     val pageIndexState by produceState<KfgqpcPageIndex?>(
@@ -217,8 +219,16 @@ private fun QuranNavigation(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 QuranBottomBar(
-                    activeTab = activeTab,
-                    onSelectTab = { tab -> navigation = navigation.selectTab(tab) },
+                    activeDestination = QuranBottomDestination.Home,
+                    onSelectDestination = { destination ->
+                        when (destination) {
+                            QuranBottomDestination.Home ->
+                                navigation = navigation.selectTab(QuranTab.Home)
+                            QuranBottomDestination.Mushaf ->
+                                navigation = navigation.openMushaf(appSettings.mushafLastPage)
+                            else -> Unit
+                        }
+                    },
                 )
             },
         ) { innerPadding ->
@@ -227,16 +237,31 @@ private fun QuranNavigation(
                     QuranScreen.Home -> {
                         val record by session.observePosition().collectAsState(initial = null)
                         val reference = session.resolvePosition(record)
+                        val homePageIndexState by produceState<KfgqpcPageIndex?>(
+                            initialValue = null,
+                            container,
+                            reference,
+                        ) {
+                            if (reference == null) return@produceState
+                            value = try {
+                                container.mushafPages.pageIndex()
+                            } catch (cancellation: CancellationException) {
+                                throw cancellation
+                            } catch (error: Exception) {
+                                null
+                            }
+                        }
                         val savedPosition = reference?.let { position ->
                             session.surahOf(position)?.let { surah ->
                                 ResolvedPosition(
                                     reference = position,
                                     surahNameArabic = surah.nameArabic,
+                                    printedPage = homePageIndexState?.let { index ->
+                                        session.printedPageOf(index, position)
+                                    },
                                 )
                             }
                         }
-                        val appSettings by container.settings.settings
-                            .collectAsState(initial = AppSettings())
                         val bookmarks by session.observeBookmarks()
                             .collectAsState(initial = emptyList())
 
@@ -377,7 +402,6 @@ private fun QuranNavigation(
             }
 
             QuranScreen.Mushaf -> {
-                val appSettings by container.settings.settings.collectAsState(initial = AppSettings())
                 if (pageIndex == null) {
                     CenteredMessage(
                         message = stringResource(R.string.quran_loading),

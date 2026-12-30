@@ -116,9 +116,26 @@
     <string name="theme_dark">داكن</string>
     <string name="theme_amoled">أسود (AMOLED)</string>
 
+    <string name="home_continue_page">صفحة المصحف %1$s</string>
+    <string name="home_discovery_title">استكشاف</string>
+    <string name="home_discovery_subtitle">أقسام قادمة ضمن رحلة رفيق</string>
+    <string name="home_soon">قريبًا</string>
+    <string name="future_prayer">الصلاة</string>
+    <string name="future_adhkar">الأذكار والأدعية</string>
+    <string name="future_audio">القرآن الصوتي</string>
+    <string name="future_memorization">الحفظ والمراجعة</string>
+    <string name="future_tafsir">التفسير</string>
+    <string name="future_hadith">الحديث والسيرة</string>
+    <string name="future_library">المكتبة الإسلامية</string>
+    <string name="future_tools">أدوات المسلم</string>
+    <string name="future_hajj">الحج والعمرة</string>
+    <string name="future_assistant">مساعد القرآن الذكي</string>
+
     <string name="nav_home">الرئيسية</string>
-    <string name="nav_quran">القرآن</string>
-    <string name="nav_bookmarks">المحفوظات</string>
+    <string name="nav_prayer">الصلاة</string>
+    <string name="nav_mushaf">المصحف</string>
+    <string name="nav_adhkar">الأذكار</string>
+    <string name="nav_more">المزيد</string>
 
     <string name="quran_index_title">القرآن الكريم</string>
     <string name="quran_index_subtitle">%1$s سورة · كامل دون اتصال</string>

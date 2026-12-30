@@ -4,9 +4,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,6 +21,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -89,8 +97,12 @@ class Phase5AHomeUiTest {
             1,
             composeTestRule.onAllNodesWithTag(HomeTestTags.Mushaf).fetchSemanticsNodes().size,
         )
-        composeTestRule.onNodeWithTag(HomeTestTags.QuickSurahs).performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).performScrollTo().assertIsDisplayed()
+        scrollHomeToTag(HomeTestTags.QuickSurahs)
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickSurahs).assertIsDisplayed()
+        scrollHomeToTag(HomeTestTags.QuickBookmarks)
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).assertIsDisplayed()
+        scrollHomeToTag(HomeTestTags.FutureSections)
+        composeTestRule.onNodeWithTag(HomeTestTags.FutureSections).assertIsDisplayed()
         assertTrue(
             "Quick Access must not repeat Continue Reading",
             composeTestRule.onAllNodesWithTag("home_quick_continue")
@@ -142,10 +154,105 @@ class Phase5AHomeUiTest {
     }
 
     @Test
-    fun quranTabShowsTheIndexAndSearchFiltersIt() {
+    fun homeContinueShowsTheVerifiedPrintedPageWhenAvailable() {
+        saveProgress(6, 131)
         launchApp()
 
-        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).performClick()
+        waitForText("صفحة المصحف ١٤٥")
+        composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("صفحة المصحف ١٤٥").assertIsDisplayed()
+    }
+
+    @Test
+    fun emptyReadingHistoryShowsAnHonestZeroState() {
+        setPreviewHome(darkTheme = false, activity = ReadingActivity.empty(goalPages = 2))
+
+        scrollHomeToTag(HomeTestTags.DailyProgress)
+        composeTestRule.onNodeWithTag(HomeTestTags.DailyProgress).assertIsDisplayed()
+        composeTestRule.onNodeWithText("٠ من ٢ صفحة").assertIsDisplayed()
+        composeTestRule.onNodeWithText("بقيت ٢ صفحة للهدف").assertIsDisplayed()
+        composeTestRule.onNodeWithText("لا توجد أيام مكتملة محفوظة بعد.").assertIsDisplayed()
+        assertTrue(
+            "an empty history must not show a streak",
+            composeTestRule.onAllNodesWithText("السلسلة الحالية: ٠ يوم")
+                .fetchSemanticsNodes().isEmpty(),
+        )
+    }
+
+    @Test
+    fun fiveDestinationBottomNavigationEnablesOnlyHomeAndMushaf() {
+        launchApp()
+
+        waitForTag(QuranBottomBarTestTags.Bar)
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Home)
+            .assertIsDisplayed().assertIsSelected()
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Prayer)
+            .assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Mushaf)
+            .assertIsDisplayed().assertIsEnabled()
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Adhkar)
+            .assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.More)
+            .assertIsDisplayed().assertIsNotEnabled()
+        listOf(
+            QuranBottomBarTestTags.Prayer,
+            QuranBottomBarTestTags.Adhkar,
+            QuranBottomBarTestTags.More,
+        ).forEach { tag ->
+            composeTestRule.onNodeWithTag(tag)
+                .assertContentDescriptionContains("قريبًا", substring = true)
+        }
+    }
+
+    @Test
+    fun mushafBottomDestinationOpensTheSavedPrintedPage() {
+        setMushafPage(145)
+        launchApp()
+
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Mushaf).performClick()
+        waitForText("صفحة ١٤٥ من ٦٠٤")
+        composeTestRule.onNodeWithContentDescription("رجوع").performClick()
+        waitForTag(HomeTestTags.Root)
+    }
+
+    @Test
+    fun futureDiscoveryIsVisibleLabelledAndNotClickable() {
+        launchApp()
+
+        scrollHomeToTag(HomeTestTags.FutureSections)
+        composeTestRule.onNodeWithTag(HomeTestTags.FutureSections).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("${HomeTestTags.FutureSectionPrefix}prayer")
+            .assertIsDisplayed()
+            .assertHasNoClickAction()
+        composeTestRule.onNodeWithTag("${HomeTestTags.FutureSectionPrefix}adhkar")
+            .assertIsDisplayed()
+            .assertHasNoClickAction()
+        composeTestRule.onNodeWithTag("${HomeTestTags.FutureSectionPrefix}prayer")
+            .assertContentDescriptionContains("قريبًا", substring = true)
+        composeTestRule.onNodeWithTag(HomeTestTags.FutureRail).performScrollToIndex(9)
+        composeTestRule.onNodeWithTag("${HomeTestTags.FutureSectionPrefix}assistant")
+            .assertIsDisplayed()
+            .assertHasNoClickAction()
+    }
+
+    @Test
+    fun homeDoesNotRenderUnavailableDailyContent() {
+        launchApp()
+
+        listOf("آية اليوم", "حديث اليوم", "دعاء اليوم").forEach { unavailable ->
+            assertTrue(
+                "Home must not fabricate daily content",
+                composeTestRule.onAllNodesWithText(unavailable).fetchSemanticsNodes().isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    fun homeQuickAccessShowsTheIndexAndSearchFiltersIt() {
+        launchApp()
+
+        scrollHomeToTag(HomeTestTags.QuickSurahs)
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickSurahs).performClick()
         waitForTag(QuranIndexTestTags.Root)
         composeTestRule.onNodeWithTag(QuranIndexTestTags.Search).performClick()
         composeTestRule.onNodeWithTag(QuranIndexTestTags.Search).performTextInput("البقرة")
@@ -158,24 +265,26 @@ class Phase5AHomeUiTest {
     }
 
     @Test
-    fun bookmarksTabOpensTheExistingRealBookmarkList() {
+    fun homeQuickAccessOpensTheExistingRealBookmarkList() {
         addBookmark(1, 1)
         launchApp()
 
-        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Bookmarks).performClick()
+        scrollHomeToTag(HomeTestTags.QuickBookmarks)
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).performClick()
         waitForText("الفاتحة · الآية ١")
         composeTestRule.onNodeWithText("الفاتحة · الآية ١").performClick()
         waitForText("السورة رقم ١")
         composeTestRule.onNodeWithContentDescription("رجوع").performClick()
 
         waitForText("الفاتحة · الآية ١")
-        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Bookmarks).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Home).assertIsDisplayed()
     }
 
     @Test
     fun readersAreFullScreenAndReturnToTheirOriginatingTab() {
         launchApp()
-        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).performClick()
+        scrollHomeToTag(HomeTestTags.QuickSurahs)
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickSurahs).performClick()
         waitForTag(QuranIndexTestTags.Root)
         composeTestRule.onNodeWithText("الفاتحة").performClick()
 
@@ -188,7 +297,7 @@ class Phase5AHomeUiTest {
 
         composeTestRule.onNodeWithContentDescription("رجوع").performClick()
         waitForTag(QuranBottomBarTestTags.Bar)
-        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Home).assertIsDisplayed()
         composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Home).performClick()
         waitForTag(HomeTestTags.Root)
     }
@@ -237,7 +346,8 @@ class Phase5AHomeUiTest {
             ),
         )
 
-        waitForTag(HomeTestTags.DailyProgress)
+        scrollHomeToTag(HomeTestTags.DailyProgress)
+        composeTestRule.onNodeWithTag(HomeTestTags.DailyProgress).assertIsDisplayed()
         composeTestRule.onNodeWithText("١ من ٢ صفحة").assertIsDisplayed()
         composeTestRule.onNodeWithText("بقيت ١ صفحة للهدف").assertIsDisplayed()
         composeTestRule.onNodeWithText("السلسلة الحالية: ٢ يوم").assertIsDisplayed()
@@ -253,8 +363,8 @@ class Phase5AHomeUiTest {
             onDailyGoalChange = { requestedGoal = it },
         )
 
-        waitForTag(HomeTestTags.DailyProgress)
-        composeTestRule.onNodeWithTag(HomeTestTags.GoalEdit).performScrollTo().performClick()
+        scrollHomeToTag(HomeTestTags.DailyProgress)
+        composeTestRule.onNodeWithTag(HomeTestTags.GoalEdit).performClick()
         waitForTag(HomeTestTags.GoalConfirm)
         composeTestRule.onNodeWithContentDescription("زيادة الصفحات يوميًا").performClick()
         composeTestRule.onNodeWithTag(HomeTestTags.GoalConfirm).performClick()
@@ -266,8 +376,8 @@ class Phase5AHomeUiTest {
     fun streakInformationDialogExplainsTheCalculation() {
         setPreviewHome(darkTheme = false)
 
-        waitForTag(HomeTestTags.DailyProgress)
-        composeTestRule.onNodeWithTag(HomeTestTags.StreakInfo).performScrollTo().performClick()
+        scrollHomeToTag(HomeTestTags.DailyProgress)
+        composeTestRule.onNodeWithTag(HomeTestTags.StreakInfo).performClick()
         waitForTag(HomeTestTags.StreakInfoClose)
         composeTestRule.onNodeWithText(
             "تُحتسب السلسلة من الأيام المحفوظة التي بلغت فيها هدف الصفحات اليومي. " +
@@ -284,6 +394,8 @@ class Phase5AHomeUiTest {
         waitForTag(HomeTestTags.Root)
         composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo()
             .assertIsDisplayed()
+        scrollHomeToTag(HomeTestTags.FutureSections)
+        composeTestRule.onNodeWithTag(HomeTestTags.FutureSections).assertIsDisplayed()
     }
 
     @Test
@@ -293,6 +405,8 @@ class Phase5AHomeUiTest {
         waitForTag(HomeTestTags.Root)
         composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo()
             .assertIsDisplayed()
+        scrollHomeToTag(HomeTestTags.FutureSections)
+        composeTestRule.onNodeWithTag(HomeTestTags.FutureSections).assertIsDisplayed()
     }
 
     @Test
@@ -302,6 +416,8 @@ class Phase5AHomeUiTest {
         waitForTag(HomeTestTags.Root)
         composeTestRule.onNodeWithTag(HomeTestTags.Continue).performScrollTo()
             .assertIsDisplayed()
+        scrollHomeToTag(HomeTestTags.FutureSections)
+        composeTestRule.onNodeWithTag(HomeTestTags.FutureSections).assertIsDisplayed()
     }
 
     @Test
@@ -337,17 +453,20 @@ class Phase5AHomeUiTest {
         composeTestRule.onNodeWithTag(HomeTestTags.DailyProgress).performScrollTo()
             .assertIsDisplayed()
         composeTestRule.onNodeWithTag(HomeTestTags.GoalEdit).assertIsDisplayed()
-        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).performScrollTo()
-            .assertIsDisplayed()
+        scrollHomeToTag(HomeTestTags.QuickBookmarks)
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).assertIsDisplayed()
+        scrollHomeToTag(HomeTestTags.FutureSections)
+        composeTestRule.onNodeWithTag(HomeTestTags.FutureSections).assertIsDisplayed()
     }
 
     @Test
     fun homeScrollAndQuranSearchSurviveTabSwitches() {
         launchApp()
 
-        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).performScrollTo()
-            .assertIsDisplayed()
-        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).performClick()
+        scrollHomeToTag(HomeTestTags.QuickBookmarks)
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).assertIsDisplayed()
+        scrollHomeToTag(HomeTestTags.QuickSurahs)
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickSurahs).performClick()
         waitForTag(QuranIndexTestTags.Root)
         composeTestRule.onNodeWithTag(QuranIndexTestTags.Search).performClick()
         composeTestRule.onNodeWithTag(QuranIndexTestTags.Search).performTextInput("البقرة")
@@ -355,9 +474,11 @@ class Phase5AHomeUiTest {
 
         composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Home).performClick()
         waitForTag(HomeTestTags.Root)
+        scrollHomeToTag(HomeTestTags.QuickBookmarks)
         composeTestRule.onNodeWithTag(HomeTestTags.QuickBookmarks).assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Quran).performClick()
+        scrollHomeToTag(HomeTestTags.QuickSurahs)
+        composeTestRule.onNodeWithTag(HomeTestTags.QuickSurahs).performClick()
         waitForTag(QuranIndexTestTags.Root)
         composeTestRule.onNodeWithTag(QuranIndexTestTags.Search).assertTextEquals("البقرة")
     }
@@ -368,10 +489,10 @@ class Phase5AHomeUiTest {
 
         val home = composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Home)
             .getUnclippedBoundsInRoot()
-        val bookmarks = composeTestRule.onNodeWithTag(QuranBottomBarTestTags.Bookmarks)
+        val more = composeTestRule.onNodeWithTag(QuranBottomBarTestTags.More)
             .getUnclippedBoundsInRoot()
 
-        assertTrue("RTL must place the first destination on the right", home.left > bookmarks.left)
+        assertTrue("RTL must place the first destination on the right", home.left > more.left)
     }
 
     @Test
@@ -458,6 +579,11 @@ class Phase5AHomeUiTest {
                 page in container.readingActivity.activity.first().todayPages
             }
         }
+    }
+
+    private fun scrollHomeToTag(tag: String) {
+        composeTestRule.onNodeWithTag(HomeTestTags.List)
+            .performScrollToNode(hasTestTag(tag))
     }
 
     private fun waitForText(text: String) {

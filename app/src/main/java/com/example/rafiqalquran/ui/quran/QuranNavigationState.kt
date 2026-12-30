@@ -6,7 +6,7 @@ import com.example.rafiqalquran.data.quran.QuranReference
 /** The screens of the reading experience, including the Quran index and page-image Mushaf. */
 enum class QuranScreen { Home, QuranIndex, Reader, Bookmarks, Mushaf }
 
-/** The primary destinations that share the compact bottom navigation. */
+/** Internal Home sub-screens; the shell uses its own five [QuranBottomDestination] entries. */
 enum class QuranTab { Home, QuranIndex, Bookmarks }
 
 /**
@@ -25,7 +25,7 @@ data class QuranNavigationState(
     val mushafOrigin: QuranScreen = QuranScreen.Home,
 ) {
 
-    /** The tab to highlight while a tab destination is visible; null inside a full-screen reader. */
+    /** The screen family that keeps the shell visible; null inside a full-screen reader. */
     val activeTab: QuranTab?
         get() = when (screen) {
             QuranScreen.Home -> QuranTab.Home
