@@ -76,10 +76,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.rafiqalquran.R
 import com.example.rafiqalquran.data.preferences.ThemeMode
+import com.example.rafiqalquran.data.quran.DailyVerse
 import com.example.rafiqalquran.data.quran.QuranReference
 import com.example.rafiqalquran.data.reading.DEFAULT_DAILY_GOAL_PAGES
 import com.example.rafiqalquran.data.reading.MAX_DAILY_GOAL_PAGES
 import com.example.rafiqalquran.data.reading.ReadingActivity
+import com.example.rafiqalquran.ui.quran.prayer.PrayerHomeState
+import com.example.rafiqalquran.ui.quran.prayer.PrayerSummaryCard
 import com.example.rafiqalquran.ui.theme.HeroCredit
 import com.example.rafiqalquran.ui.theme.HeroScrim
 import com.example.rafiqalquran.ui.theme.RafiqAlQuranTheme
@@ -119,6 +122,19 @@ object HomeTestTags {
     const val FutureSections = "home_future_sections"
     const val FutureRail = "home_future_rail"
     const val FutureSectionPrefix = "home_future_"
+    const val Prayer = "home_prayer"
+    const val PrayerRefresh = "home_prayer_refresh"
+    const val PrayerSettings = "home_prayer_settings"
+    const val PrayerSettingsIcon = "home_prayer_settings_icon"
+    const val PrayerActivate = "home_prayer_activate"
+    const val PrayerManual = "home_prayer_manual"
+    const val PrayerSheetLocation = "home_prayer_sheet_location"
+    const val PrayerSheetClose = "home_prayer_sheet_close"
+    const val PrayerCountdown = "home_prayer_countdown"
+    const val PrayerSunrise = "home_prayer_sunrise"
+    const val PrayerTimePrefix = "home_prayer_time_"
+    const val DailyVerse = "home_daily_verse"
+    const val DailyVerseOpen = "home_daily_verse_open"
 }
 
 /**
@@ -127,8 +143,9 @@ object HomeTestTags {
  * Every value shown here is passed in from real application state: the saved text position is
  * resolved against the canonical corpus, the printed page comes from the verified KFGQPC index,
  * the Mushaf page comes from the persisted setting, and the surah/bookmark counts come from those
- * repositories. Future sections are clearly labelled previews with no click action. The daily-content
- * slot is intentionally not rendered until an approved data source exists.
+ * repositories. Future sections are clearly labelled previews with no click action. The daily verse
+ * comes from the same immutable canonical corpus and the prayer card is calculated locally from the
+ * selected location; neither replaces any reading state.
  */
 @Composable
 fun QuranHomeScreen(
@@ -146,6 +163,9 @@ fun QuranHomeScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     onDailyGoalChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    prayerState: PrayerHomeState? = null,
+    dailyVerse: DailyVerse? = null,
+    onOpenDailyVerse: (QuranReference) -> Unit = {},
 ) {
     Box(
         modifier = modifier
@@ -177,6 +197,9 @@ fun QuranHomeScreen(
                 )
             }
             item { KaabaHero() }
+            prayerState?.let { state ->
+                item { PrayerSummaryCard(state = state) }
+            }
             item {
                 ContinueReadingCard(
                     savedPosition = savedPosition,
@@ -194,6 +217,12 @@ fun QuranHomeScreen(
                 DailyProgressCard(
                     activity = readingActivity,
                     onDailyGoalChange = onDailyGoalChange,
+                )
+            }
+            item {
+                DailyVerseCard(
+                    verse = dailyVerse,
+                    onOpenVerse = onOpenDailyVerse,
                 )
             }
             item {
