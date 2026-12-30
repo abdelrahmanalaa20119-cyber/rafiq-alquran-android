@@ -37,18 +37,25 @@ class BackupConfigurationTest {
     }
 
     @Test
-    fun appRequestsOnlyTheAndroidxInjectedReceiverPermission() {
+    fun appRequestsOnlyCoarseLocationAndTheAndroidxInjectedReceiverPermission() {
         val packageInfo = context.packageManager.getPackageInfo(
             context.packageName,
             PackageManager.GET_PERMISSIONS,
         )
         val permissions = packageInfo.requestedPermissions?.toList().orEmpty()
 
-        // androidx.core adds this signature-level permission for registerReceiver on Android 13+.
+        // The only location permission is coarse, requested from the explicit Home action.
+        // androidx.core also adds this signature-level permission for registerReceiver on Android 13+.
         assertEquals(
-            listOf("${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"),
-            permissions,
+            setOf(
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+                "${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            ),
+            permissions.toSet(),
         )
+        assertEquals(2, permissions.size)
+        assertFalse(permissions.contains(Manifest.permission.ACCESS_FINE_LOCATION))
+        assertFalse(permissions.contains(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
         assertFalse(permissions.contains(Manifest.permission.INTERNET))
         assertFalse(permissions.contains(Manifest.permission.ACCESS_NETWORK_STATE))
         assertFalse(permissions.contains(Manifest.permission.POST_NOTIFICATIONS))

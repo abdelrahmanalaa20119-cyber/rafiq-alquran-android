@@ -39,8 +39,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.rafiqalquran.data.RafiqContainer
 import com.example.rafiqalquran.data.RafiqContainerProvider
+import com.example.rafiqalquran.data.prayer.AndroidDeviceLocationProvider
 import com.example.rafiqalquran.data.preferences.AppSettings
 import com.example.rafiqalquran.data.preferences.MushafReadingMode
+import com.example.rafiqalquran.data.quran.DailyVerseSelector
 import com.example.rafiqalquran.data.quran.KfgqpcPageIndex
 import com.example.rafiqalquran.data.quran.QuranContent
 import com.example.rafiqalquran.data.quran.QuranReference
@@ -55,6 +57,7 @@ import com.example.rafiqalquran.ui.quran.QuranIndexScreen
 import com.example.rafiqalquran.ui.quran.QuranNavigationState
 import com.example.rafiqalquran.ui.quran.QuranReadingSession
 import com.example.rafiqalquran.ui.quran.QuranScreen
+import com.example.rafiqalquran.ui.quran.prayer.rememberPrayerHomeState
 import com.example.rafiqalquran.ui.quran.QuranTab
 import com.example.rafiqalquran.ui.quran.ResolvedPosition
 import com.example.rafiqalquran.ui.quran.SurahReaderScreen
@@ -62,6 +65,7 @@ import com.example.rafiqalquran.ui.quran.mushaf.MushafReaderScreen
 import com.example.rafiqalquran.ui.startup.RafiqStartupGate
 import com.example.rafiqalquran.ui.theme.RafiqAlQuranTheme
 import com.example.rafiqalquran.ui.theme.RafiqSizes
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -170,6 +174,7 @@ private fun QuranNavigation(
             bookmarks = container.bookmarks,
         )
     }
+    val context = LocalContext.current
     // Scoped to the navigation host rather than to one screen, so a save started as the user
     // leaves a screen is not cancelled by that screen leaving the composition.
     val scope = rememberCoroutineScope()
@@ -264,6 +269,16 @@ private fun QuranNavigation(
                         }
                         val bookmarks by session.observeBookmarks()
                             .collectAsState(initial = emptyList())
+                        val prayerState = rememberPrayerHomeState(
+                            preferencesRepository = container.prayerPreferences,
+                            locationProvider = remember(context) {
+                                AndroidDeviceLocationProvider(context)
+                            },
+                        )
+                        val dailyDate = prayerState.ui.schedule?.date ?: LocalDate.now()
+                        val dailyVerse = remember(content, dailyDate) {
+                            DailyVerseSelector.forDate(content, dailyDate)
+                        }
 
                         QuranHomeScreen(
                             savedPosition = savedPosition,
@@ -272,6 +287,8 @@ private fun QuranNavigation(
                             bookmarkCount = bookmarks.size,
                             themeMode = appSettings.themeMode,
                             readingActivity = readingActivity,
+                            prayerState = prayerState,
+                            dailyVerse = dailyVerse,
                             onContinueReading = { position ->
                                 navigation = navigation.continueReading(position)
                             },
@@ -290,6 +307,9 @@ private fun QuranNavigation(
                             },
                             onDailyGoalChange = { goal ->
                                 scope.launch { container.readingActivity.setDailyGoalPages(goal) }
+                            },
+                            onOpenDailyVerse = { reference ->
+                                navigation = navigation.continueReading(reference)
                             },
                             modifier = Modifier.padding(innerPadding),
                         )
