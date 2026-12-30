@@ -8,7 +8,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,10 +25,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -93,11 +95,14 @@ import kotlinx.coroutines.withContext
 data class ResolvedPosition(
     val reference: QuranReference,
     val surahNameArabic: String,
+    /** The verified KFGQPC printed page when the page index has resolved it. */
+    val printedPage: Int? = null,
 )
 
 /** Stable semantics tags for the dashboard actions, used by Compose tests. */
 object HomeTestTags {
     const val Root = "home_root"
+    const val List = "home_list"
     const val Hero = "home_hero"
     const val Continue = "home_continue_action"
     const val Start = "home_start_action"
@@ -111,15 +116,19 @@ object HomeTestTags {
     const val GoalCancel = "home_daily_goal_cancel"
     const val StreakInfo = "home_streak_info"
     const val StreakInfoClose = "home_streak_info_close"
+    const val FutureSections = "home_future_sections"
+    const val FutureRail = "home_future_rail"
+    const val FutureSectionPrefix = "home_future_"
 }
 
 /**
  * The main reading-first dashboard.
  *
  * Every value shown here is passed in from real application state: the saved text position is
- * resolved against the canonical corpus, the Mushaf page comes from the persisted setting, and the
- * surah/bookmark counts come from those repositories. The daily-content slot is intentionally not
- * rendered until an approved data source exists.
+ * resolved against the canonical corpus, the printed page comes from the verified KFGQPC index,
+ * the Mushaf page comes from the persisted setting, and the surah/bookmark counts come from those
+ * repositories. Future sections are clearly labelled previews with no click action. The daily-content
+ * slot is intentionally not rendered until an approved data source exists.
  */
 @Composable
 fun QuranHomeScreen(
@@ -148,6 +157,7 @@ fun QuranHomeScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .testTag(HomeTestTags.List)
                 .align(Alignment.TopCenter)
                 .fillMaxHeight()
                 .widthIn(max = RafiqSizes.contentMaxWidth)
@@ -194,6 +204,7 @@ fun QuranHomeScreen(
                     onOpenBookmarks = onOpenBookmarks,
                 )
             }
+            item { FutureSectionsPreview() }
         }
     }
 }
@@ -620,6 +631,17 @@ private fun ContinueReadingCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
             )
+            savedPosition?.printedPage?.let { printedPage ->
+                Text(
+                    text = stringResource(
+                        R.string.home_continue_page,
+                        arabicIndic(printedPage),
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.padding(top = RafiqSpacing.xs),
+                )
+            }
             Spacer(modifier = Modifier.height(RafiqSpacing.md))
             Button(
                 onClick = if (savedPosition != null) onContinue else onStart,
@@ -942,6 +964,126 @@ private fun StreakInfoDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun FutureSectionsPreview() {
+    val sections = remember {
+        listOf(
+            FutureSectionPreview(R.string.future_prayer, R.drawable.ic_prayer, "prayer"),
+            FutureSectionPreview(R.string.future_adhkar, R.drawable.ic_adhkar, "adhkar"),
+            FutureSectionPreview(R.string.future_audio, R.drawable.ic_audio, "audio"),
+            FutureSectionPreview(
+                R.string.future_memorization,
+                R.drawable.ic_memorization,
+                "memorization",
+            ),
+            FutureSectionPreview(R.string.future_tafsir, R.drawable.ic_tafsir, "tafsir"),
+            FutureSectionPreview(R.string.future_hadith, R.drawable.ic_hadith, "hadith"),
+            FutureSectionPreview(R.string.future_library, R.drawable.ic_library, "library"),
+            FutureSectionPreview(R.string.future_tools, R.drawable.ic_tools, "tools"),
+            FutureSectionPreview(R.string.future_hajj, R.drawable.ic_hajj, "hajj"),
+            FutureSectionPreview(
+                R.string.future_assistant,
+                R.drawable.ic_assistant,
+                "assistant",
+            ),
+        )
+    }
+
+    Column(modifier = Modifier.testTag(HomeTestTags.FutureSections)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .width(RafiqSizes.heroAccentWidth)
+                    .height(RafiqSizes.heroAccentHeight)
+                    .background(MaterialTheme.colorScheme.tertiary)
+                    .clip(RoundedCornerShape(RafiqRadii.pill)),
+            )
+            Spacer(modifier = Modifier.width(RafiqSpacing.sm))
+            Column {
+                Text(
+                    text = stringResource(R.string.home_discovery_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = stringResource(R.string.home_discovery_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(RafiqSpacing.md))
+        LazyRow(
+            modifier = Modifier.testTag(HomeTestTags.FutureRail),
+            horizontalArrangement = Arrangement.spacedBy(RafiqSpacing.md),
+            contentPadding = PaddingValues(end = RafiqSpacing.page),
+        ) {
+            items(items = sections, key = { it.key }) { section ->
+                FutureSectionCard(section)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FutureSectionCard(section: FutureSectionPreview) {
+    val title = stringResource(section.titleRes)
+    val soon = stringResource(R.string.home_soon)
+    Surface(
+        modifier = Modifier
+            .width(154.dp)
+            .heightIn(min = 104.dp)
+            .testTag("${HomeTestTags.FutureSectionPrefix}${section.key}")
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$title، $soon"
+            },
+        shape = RoundedCornerShape(RafiqRadii.medium),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(RafiqSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(RafiqSpacing.sm),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(section.iconRes),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Surface(
+                    shape = RoundedCornerShape(RafiqRadii.pill),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Text(
+                        text = soon,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = RafiqSpacing.sm, vertical = 2.dp),
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private data class FutureSectionPreview(
+    val titleRes: Int,
+    val iconRes: Int,
+    val key: String,
+)
+
+@Composable
 private fun QuickAccess(
     surahCount: Int,
     bookmarkCount: Int,
@@ -1046,7 +1188,7 @@ private fun QuickTile(
 private fun QuranHomePreview() {
     RafiqAlQuranTheme {
         QuranHomeScreen(
-            savedPosition = ResolvedPosition(QuranReference(2, 255), "البقرة"),
+            savedPosition = ResolvedPosition(QuranReference(2, 255), "البقرة", printedPage = 42),
             mushafLastPage = 145,
             surahCount = 114,
             bookmarkCount = 3,
