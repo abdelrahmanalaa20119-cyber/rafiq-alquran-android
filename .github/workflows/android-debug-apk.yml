@@ -1,14 +1,12 @@
 name: Debug APK
 
 # Verifies the reading experience on every push to an active phase branch, then publishes the
-# debug APK so it can be downloaded without a local Android toolchain.
+# debug APK so it can be downloaded without a local Android toolchain. The pattern covers every
+# current and future phase branch without maintaining a hand-written list.
 on:
   push:
     branches:
-      - feature/phase-4c-quran-reader
-      - feature/phase-4d-quran-navigation
-      - feature/phase-4e-mushaf-foundation
-      - feature/phase-4e1-mushaf-reader
+      - 'feature/phase-*'
   workflow_dispatch:
 
 permissions:

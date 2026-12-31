@@ -35,6 +35,7 @@ import com.example.rafiqalquran.data.prayer.PrayerCalculationMethod
 import com.example.rafiqalquran.data.prayer.PrayerCalculator
 import com.example.rafiqalquran.data.prayer.PrayerLocation
 import com.example.rafiqalquran.data.prayer.PrayerLocationKind
+import com.example.rafiqalquran.data.prayer.PrayerLocationRequestController
 import com.example.rafiqalquran.data.prayer.PrayerPreferences
 import com.example.rafiqalquran.data.prayer.PrayerPreferencesRepository
 import com.example.rafiqalquran.data.prayer.PrayerSchedule
@@ -107,6 +108,11 @@ fun rememberPrayerHomeState(
     }
     var systemZoneId by remember { mutableStateOf(ZoneId.systemDefault().id) }
     var refreshToken by remember { mutableIntStateOf(0) }
+    var permissionPromptPending by remember { mutableStateOf(false) }
+    var permissionPromptGeneration by remember { mutableLongStateOf(0L) }
+    val locationRequests = remember(locationProvider) {
+        PrayerLocationRequestController(scope, locationProvider)
+    }
 
     val location = remember(deviceLocation, city, preferences.cityChosen, systemZoneId) {
         deviceLocation?.let { fix ->
@@ -167,6 +173,46 @@ fun rememberPrayerHomeState(
         nowMillis = System.currentTimeMillis()
         today = LocalDate.now(zoneId)
     }
+
+    fun applyLocationResult(result: DeviceLocationResult) {
+        when (result) {
+            is DeviceLocationResult.Success -> {
+                deviceLocation = result.location
+                requestState = RequestState.Idle
+                updateClock()
+                refreshToken++
+            }
+
+            DeviceLocationResult.PermissionDenied -> {
+                deviceLocation = null
+                requestState = RequestState.Denied
+            }
+
+            DeviceLocationResult.ServicesDisabled -> {
+                deviceLocation = null
+                requestState = RequestState.ServicesDisabled
+            }
+
+            DeviceLocationResult.Unavailable -> {
+                deviceLocation = null
+                requestState = RequestState.NoResult
+            }
+        }
+    }
+
+    fun requestLocation() {
+        if (locationRequests.isRequesting) return
+        requestState = RequestState.Requesting
+        locationRequests.request(::applyLocationResult)
+    }
+
+    fun requestLocationIfCurrent(generation: Long) {
+        if (generation != locationRequests.currentGeneration) return
+        if (locationRequests.isRequesting) return
+        requestState = RequestState.Requesting
+        locationRequests.requestIfCurrent(generation, ::applyLocationResult)
+    }
+
     var ticker by remember { mutableStateOf<Job?>(null) }
 
     DisposableEffect(lifecycleOwner, zoneId) {
@@ -193,6 +239,9 @@ fun rememberPrayerHomeState(
                 -> {
                     ticker?.cancel()
                     ticker = null
+                    if (locationRequests.cancelActive()) {
+                        requestState = RequestState.Idle
+                    }
                 }
 
                 else -> Unit
@@ -207,6 +256,7 @@ fun rememberPrayerHomeState(
             lifecycleOwner.lifecycle.removeObserver(observer)
             ticker?.cancel()
             ticker = null
+            locationRequests.cancel()
         }
     }
 
@@ -238,61 +288,31 @@ fun rememberPrayerHomeState(
         }
     }
 
-    fun requestLocation() {
-        scope.launch {
-            requestState = RequestState.Requesting
-            val result = try {
-                locationProvider.currentLocation()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                DeviceLocationResult.Unavailable
-            }
-            when (result) {
-                is DeviceLocationResult.Success -> {
-                    deviceLocation = result.location
-                    requestState = RequestState.Idle
-                    updateClock()
-                    refreshToken++
-                }
-
-                DeviceLocationResult.PermissionDenied -> {
-                    deviceLocation = null
-                    requestState = RequestState.Denied
-                }
-
-                DeviceLocationResult.ServicesDisabled -> {
-                    deviceLocation = null
-                    requestState = RequestState.ServicesDisabled
-                }
-
-                DeviceLocationResult.Unavailable -> {
-                    deviceLocation = null
-                    requestState = RequestState.NoResult
-                }
-            }
-        }
-    }
-
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        permissionPromptPending = false
+        val generation = permissionPromptGeneration
         if (granted) {
-            requestLocation()
-        } else {
+            requestLocationIfCurrent(generation)
+        } else if (generation == locationRequests.currentGeneration) {
             deviceLocation = null
             requestState = RequestState.Denied
         }
     }
 
     val activateLocation = {
-        if (ContextCompat.checkSelfPermission(
+        if (locationRequests.isRequesting || permissionPromptPending) {
+            Unit
+        } else if (ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.ACCESS_COARSE_LOCATION,
             ) == PackageManager.PERMISSION_GRANTED
         ) {
             requestLocation()
         } else {
+            permissionPromptPending = true
+            permissionPromptGeneration = locationRequests.currentGeneration
             permissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
         }
     }
@@ -332,6 +352,8 @@ fun rememberPrayerHomeState(
         onRefresh = refresh,
         onSelectCity = { cityId ->
             if (EgyptianCities.find(cityId) != null) {
+                locationRequests.cancel()
+                permissionPromptPending = false
                 deviceLocation = null
                 requestState = RequestState.Idle
                 updateClock()
