@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.rafiqalquran.data.RafiqContainer
 import com.example.rafiqalquran.data.RafiqContainerProvider
+import com.example.rafiqalquran.data.dhikr.DhikrActivity
 import com.example.rafiqalquran.data.prayer.AndroidDeviceLocationProvider
 import com.example.rafiqalquran.data.preferences.AppSettings
 import com.example.rafiqalquran.data.preferences.MushafReadingMode
@@ -186,6 +187,9 @@ private fun QuranNavigation(
     val readingActivity by container.readingActivity.activity.collectAsState(
         initial = ReadingActivity.empty(),
     )
+    val dhikrActivity by container.dhikrActivity.activity.collectAsState(
+        initial = DhikrActivity.empty(),
+    )
     val appSettings by container.settings.settings.collectAsState(initial = AppSettings())
     val needsPageIndex = navigation.screen == QuranScreen.Reader ||
         navigation.screen == QuranScreen.Mushaf
@@ -289,6 +293,18 @@ private fun QuranNavigation(
                             readingActivity = readingActivity,
                             prayerState = prayerState,
                             dailyVerse = dailyVerse,
+                            dhikrActivity = dhikrActivity,
+                            onDhikrIncrement = {
+                                scope.launch { container.dhikrActivity.increment() }
+                            },
+                            onDhikrUndo = {
+                                scope.launch { container.dhikrActivity.undo() }
+                            },
+                            onDhikrReset = {
+                                scope.launch {
+                                    container.dhikrActivity.resetToday(confirmed = true)
+                                }
+                            },
                             onContinueReading = { position ->
                                 navigation = navigation.continueReading(position)
                             },

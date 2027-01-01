@@ -75,12 +75,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.rafiqalquran.R
+import com.example.rafiqalquran.data.dhikr.DhikrActivity
 import com.example.rafiqalquran.data.preferences.ThemeMode
 import com.example.rafiqalquran.data.quran.DailyVerse
 import com.example.rafiqalquran.data.quran.QuranReference
 import com.example.rafiqalquran.data.reading.DEFAULT_DAILY_GOAL_PAGES
 import com.example.rafiqalquran.data.reading.MAX_DAILY_GOAL_PAGES
 import com.example.rafiqalquran.data.reading.ReadingActivity
+import com.example.rafiqalquran.ui.quran.dhikr.DailyDhikrCard
+import com.example.rafiqalquran.ui.quran.dhikr.DailyJourneyCard
 import com.example.rafiqalquran.ui.quran.prayer.PrayerHomeState
 import com.example.rafiqalquran.ui.quran.prayer.PrayerSummaryCard
 import com.example.rafiqalquran.ui.theme.HeroCredit
@@ -135,6 +138,19 @@ object HomeTestTags {
     const val PrayerTimePrefix = "home_prayer_time_"
     const val DailyVerse = "home_daily_verse"
     const val DailyVerseOpen = "home_daily_verse_open"
+    const val Dhikr = "home_dhikr"
+    const val DhikrText = "home_dhikr_text"
+    const val DhikrSourceSummary = "home_dhikr_source_summary"
+    const val DhikrCount = "home_dhikr_count"
+    const val DhikrProgress = "home_dhikr_progress"
+    const val DhikrIncrement = "home_dhikr_increment"
+    const val DhikrUndo = "home_dhikr_undo"
+    const val DhikrReset = "home_dhikr_reset"
+    const val DhikrResetConfirm = "home_dhikr_reset_confirm"
+    const val DhikrResetCancel = "home_dhikr_reset_cancel"
+    const val DhikrSource = "home_dhikr_source"
+    const val DhikrSourceClose = "home_dhikr_source_close"
+    const val Journey = "home_journey"
 }
 
 /**
@@ -166,6 +182,10 @@ fun QuranHomeScreen(
     prayerState: PrayerHomeState? = null,
     dailyVerse: DailyVerse? = null,
     onOpenDailyVerse: (QuranReference) -> Unit = {},
+    dhikrActivity: DhikrActivity? = null,
+    onDhikrIncrement: () -> Unit = {},
+    onDhikrUndo: () -> Unit = {},
+    onDhikrReset: () -> Unit = {},
 ) {
     Box(
         modifier = modifier
@@ -223,6 +243,22 @@ fun QuranHomeScreen(
                 DailyVerseCard(
                     verse = dailyVerse,
                     onOpenVerse = onOpenDailyVerse,
+                )
+            }
+            dhikrActivity?.let { activity ->
+                item(key = "home_dhikr") {
+                    DailyDhikrCard(
+                        activity = activity,
+                        onIncrement = onDhikrIncrement,
+                        onUndo = onDhikrUndo,
+                        onReset = onDhikrReset,
+                    )
+                }
+            }
+            item(key = "home_journey") {
+                DailyJourneyCard(
+                    readingActivity = readingActivity,
+                    dhikrActivity = dhikrActivity,
                 )
             }
             item {
