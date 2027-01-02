@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.example.rafiqalquran.data.RafiqContainer
 import com.example.rafiqalquran.data.RafiqContainerProvider
 import com.example.rafiqalquran.data.dhikr.DhikrActivity
+import com.example.rafiqalquran.data.hadith.DailyHadithCatalog
 import com.example.rafiqalquran.data.prayer.AndroidDeviceLocationProvider
 import com.example.rafiqalquran.data.preferences.AppSettings
 import com.example.rafiqalquran.data.preferences.MushafReadingMode
@@ -283,6 +284,9 @@ private fun QuranNavigation(
                         val dailyVerse = remember(content, dailyDate) {
                             DailyVerseSelector.forDate(content, dailyDate)
                         }
+                        val dailyHadith = remember(dailyDate) {
+                            DailyHadithCatalog.forDate(dailyDate)
+                        }
 
                         QuranHomeScreen(
                             savedPosition = savedPosition,
@@ -293,6 +297,7 @@ private fun QuranNavigation(
                             readingActivity = readingActivity,
                             prayerState = prayerState,
                             dailyVerse = dailyVerse,
+                            dailyHadith = dailyHadith,
                             dhikrActivity = dhikrActivity,
                             onDhikrIncrement = {
                                 scope.launch { container.dhikrActivity.increment() }

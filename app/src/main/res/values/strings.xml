@@ -163,6 +163,14 @@
     <string name="home_daily_verse_reference">%1$s · الآية %2$s</string>
     <string name="home_daily_verse_open">افتح في المصحف</string>
     <string name="home_daily_verse_unavailable">تعذّر عرض آية اليوم من نسخة المصحف المضمنة.</string>
+    <string name="home_hadith_title">حديث اليوم</string>
+    <string name="home_hadith_narrator">الراوي: %1$s</string>
+    <string name="home_hadith_source">%1$s · %2$s</string>
+    <string name="home_hadith_source_action">التخريج</string>
+    <string name="home_hadith_source_title">التخريج</string>
+    <string name="home_hadith_collection">الكتاب: %1$s</string>
+    <string name="home_hadith_reference">المرجع: %1$s</string>
+    <string name="home_hadith_source_close">إغلاق</string>
     <string name="home_dhikr_title">ذكر اليوم</string>
     <string name="home_dhikr_source">المصدر: %1$s</string>
     <string name="home_dhikr_narrator">الراوي: %1$s</string>

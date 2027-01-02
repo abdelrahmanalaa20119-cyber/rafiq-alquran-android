@@ -76,6 +76,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.rafiqalquran.R
 import com.example.rafiqalquran.data.dhikr.DhikrActivity
+import com.example.rafiqalquran.data.hadith.DailyHadithCatalog
+import com.example.rafiqalquran.data.hadith.HadithEntry
 import com.example.rafiqalquran.data.preferences.ThemeMode
 import com.example.rafiqalquran.data.quran.DailyVerse
 import com.example.rafiqalquran.data.quran.QuranReference
@@ -84,6 +86,7 @@ import com.example.rafiqalquran.data.reading.MAX_DAILY_GOAL_PAGES
 import com.example.rafiqalquran.data.reading.ReadingActivity
 import com.example.rafiqalquran.ui.quran.dhikr.DailyDhikrCard
 import com.example.rafiqalquran.ui.quran.dhikr.DailyJourneyCard
+import com.example.rafiqalquran.ui.quran.hadith.DailyHadithCard
 import com.example.rafiqalquran.ui.quran.prayer.PrayerHomeState
 import com.example.rafiqalquran.ui.quran.prayer.PrayerSummaryCard
 import com.example.rafiqalquran.ui.theme.HeroCredit
@@ -138,6 +141,16 @@ object HomeTestTags {
     const val PrayerTimePrefix = "home_prayer_time_"
     const val DailyVerse = "home_daily_verse"
     const val DailyVerseOpen = "home_daily_verse_open"
+    const val Hadith = "home_hadith"
+    const val HadithTitle = "home_hadith_title"
+    const val HadithText = "home_hadith_text"
+    const val HadithNarrator = "home_hadith_narrator"
+    const val HadithSourceSummary = "home_hadith_source_summary"
+    const val HadithSource = "home_hadith_source"
+    const val HadithSourceDialog = "home_hadith_source_dialog"
+    const val HadithSourceCollection = "home_hadith_source_collection"
+    const val HadithSourceReference = "home_hadith_source_reference"
+    const val HadithSourceClose = "home_hadith_source_close"
     const val Dhikr = "home_dhikr"
     const val DhikrText = "home_dhikr_text"
     const val DhikrSourceSummary = "home_dhikr_source_summary"
@@ -161,8 +174,8 @@ object HomeTestTags {
  * resolved against the canonical corpus, the printed page comes from the verified KFGQPC index,
  * the Mushaf page comes from the persisted setting, and the surah/bookmark counts come from those
  * repositories. Future sections are clearly labelled previews with no click action. The daily verse
- * comes from the same immutable canonical corpus and the prayer card is calculated locally from the
- * selected location; neither replaces any reading state.
+ * comes from the same immutable canonical corpus, the daily Hadith comes from its own read-only
+ * bundled catalog, and the prayer card is calculated locally from the selected location.
  */
 @Composable
 fun QuranHomeScreen(
@@ -182,6 +195,7 @@ fun QuranHomeScreen(
     modifier: Modifier = Modifier,
     prayerState: PrayerHomeState? = null,
     dailyVerse: DailyVerse? = null,
+    dailyHadith: HadithEntry? = null,
     onOpenDailyVerse: (QuranReference) -> Unit = {},
     dhikrActivity: DhikrActivity? = null,
     onDhikrIncrement: () -> Unit = {},
@@ -245,6 +259,11 @@ fun QuranHomeScreen(
                     verse = dailyVerse,
                     onOpenVerse = onOpenDailyVerse,
                 )
+            }
+            dailyHadith?.let { hadith ->
+                item(key = "home_hadith") {
+                    DailyHadithCard(entry = hadith)
+                }
             }
             dhikrActivity?.let { activity ->
                 item(key = "home_dhikr") {
@@ -1260,6 +1279,7 @@ private fun QuranHomePreview() {
             bookmarkCount = 3,
             themeMode = ThemeMode.SYSTEM,
             readingActivity = ReadingActivity.empty(goalPages = DEFAULT_DAILY_GOAL_PAGES),
+            dailyHadith = DailyHadithCatalog.entries.first(),
             onContinueReading = {},
             onStartReading = {},
             onOpenSurahs = {},
