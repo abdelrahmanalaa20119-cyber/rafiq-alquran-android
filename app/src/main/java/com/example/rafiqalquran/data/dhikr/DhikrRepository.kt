@@ -3,25 +3,30 @@ package com.example.rafiqalquran.data.dhikr
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.rafiqalquran.data.DataError
 import com.example.rafiqalquran.data.DataResult
 import com.example.rafiqalquran.data.runDataCatching
 import java.io.IOException
+import java.time.DateTimeException
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import org.json.JSONException
 
-/** Keep one bounded month of local Dhikr activity for future Home summaries. */
-const val MAX_RETAINED_DHIKR_DAYS: Int = 30
+/** Keep at most one bounded month of local Dhikr records, including today. */
+const val MAX_RETAINED_DHIKR_RECORDS: Int = 30
+
+/** Backward-compatible name for [MAX_RETAINED_DHIKR_RECORDS]. */
+const val MAX_RETAINED_DHIKR_DAYS: Int = MAX_RETAINED_DHIKR_RECORDS
 
 /** The selected entry and actual counter value for one local calendar day. */
 data class DhikrDayRecord(
@@ -38,8 +43,8 @@ data class DhikrDayRecord(
 /**
  * The Home Dhikr snapshot. [count] is a personal tracking value, never a reward or Hasanat score.
  *
- * When [isReadable] is false, the stored history could not be decoded. The UI must show an honest
- * unavailable state and must not offer counter actions that could overwrite the malformed record.
+ * When [isReadable] is false, the stored history could not be decoded or read. The UI must show an
+ * honest unavailable state and must not offer counter actions that could overwrite that data.
  */
 data class DhikrActivity(
     val todayEpochDay: Long,
@@ -93,14 +98,43 @@ internal data class DhikrHistory(
         return copy(days = retain(days + (epochDay to record), epochDay))
     }
 
+    /** Applies the same bounded retention policy when reading older stored data. */
+    fun bounded(todayEpochDay: Long): DhikrHistory =
+        copy(days = retain(days, todayEpochDay))
+
+    /**
+     * Keeps today and the most recent past records first, then the nearest future records.
+     *
+     * The oldest retained past date is today minus 29, so the policy never represents more than
+     * 30 calendar dates including today. The total is also capped at
+     * [MAX_RETAINED_DHIKR_RECORDS]; future dates are retained only when there is room, which keeps
+     * repeated clock changes from growing storage without bound.
+     */
     private fun retain(
         records: Map<Long, DhikrDayRecord>,
         todayEpochDay: Long,
     ): Map<Long, DhikrDayRecord> {
-        val oldest = todayEpochDay - MAX_RETAINED_DHIKR_DAYS
-        // Keep future-dated records: a timezone or clock change can move the local date backwards,
-        // and dropping a real record would be worse than carrying it until its date arrives.
-        return records.filterKeys { it >= oldest }
+        val oldestPast = todayEpochDay - (MAX_RETAINED_DHIKR_RECORDS - 1)
+        val candidates = records.filterKeys { it >= oldestPast }
+        if (candidates.size <= MAX_RETAINED_DHIKR_RECORDS) return candidates
+
+        val retained = LinkedHashMap<Long, DhikrDayRecord>(MAX_RETAINED_DHIKR_RECORDS)
+        fun add(epochDay: Long) {
+            if (retained.size < MAX_RETAINED_DHIKR_RECORDS) {
+                retained[epochDay] = candidates.getValue(epochDay)
+            }
+        }
+
+        candidates[todayEpochDay]?.let { add(todayEpochDay) }
+        candidates.keys
+            .filter { it < todayEpochDay }
+            .sortedDescending()
+            .forEach(::add)
+        candidates.keys
+            .filter { it > todayEpochDay }
+            .sorted()
+            .forEach(::add)
+        return retained
     }
 }
 
@@ -108,8 +142,9 @@ internal data class DhikrHistory(
 internal fun DhikrHistory.snapshot(todayEpochDay: Long): DhikrActivity {
     val date = LocalDate.ofEpochDay(todayEpochDay)
     val entry = DailyDhikrCatalog.forDate(date)
-    val record = days[todayEpochDay]
-    val history = days.values.sortedBy { it.epochDay }
+    val bounded = bounded(todayEpochDay)
+    val record = bounded.days[todayEpochDay]
+    val history = bounded.days.values.sortedBy { it.epochDay }
     if (record != null && record.dhikrId != entry.id) {
         return DhikrActivity(
             todayEpochDay = todayEpochDay,
@@ -199,18 +234,17 @@ class DataStoreDhikrActivityRepository(
 ) : DhikrActivityRepository {
 
     override val activity: Flow<DhikrActivity> = combine(
-        dataStore.data.catch { error ->
-            if (error is IOException) emit(emptyPreferences()) else throw error
-        },
+        dataStore.data,
         midnightTicks(),
     ) { preferences, _ ->
-        val date = today()
-        try {
-            DhikrHistoryCodec.decode(preferences[Keys.HISTORY]).snapshot(date.toEpochDay())
-        } catch (error: Exception) {
-            // Keep the malformed blob intact and expose an unreadable state. A later write uses
-            // strictHistory and fails instead of replacing the user's data with an empty history.
-            DhikrActivity.unreadable(date)
+        decodeActivity(preferences, today())
+    }.catch { error ->
+        // A real storage read failure is not a missing value. Keep the state explicit instead of
+        // showing a legitimate-looking zero counter.
+        if (error is IOException) {
+            emit(DhikrActivity.unreadable(today()))
+        } else {
+            throw error
         }
     }.distinctUntilChanged()
 
@@ -266,9 +300,26 @@ class DataStoreDhikrActivityRepository(
         }
     }
 
+    private fun decodeActivity(preferences: Preferences, date: LocalDate): DhikrActivity =
+        try {
+            DhikrHistoryCodec.decode(preferences[Keys.HISTORY]).snapshot(date.toEpochDay())
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            if (!isMalformedHistory(error)) throw error
+            // Keep the malformed blob intact and expose an unreadable state. A later write uses
+            // strictHistory and fails instead of replacing the user's data with an empty history.
+            DhikrActivity.unreadable(date)
+        }
+
+    private fun isMalformedHistory(error: Throwable): Boolean =
+        error is JSONException || error is IllegalArgumentException || error is DateTimeException
+
     private fun strictHistory(preferences: Preferences): DhikrHistory =
         try {
             DhikrHistoryCodec.decode(preferences[Keys.HISTORY])
+        } catch (cancellation: CancellationException) {
+            throw cancellation
         } catch (error: Exception) {
             throw IllegalStateException("stored dhikr activity is unreadable", error)
         }

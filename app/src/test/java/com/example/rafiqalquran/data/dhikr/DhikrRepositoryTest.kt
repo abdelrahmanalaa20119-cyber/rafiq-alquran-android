@@ -5,11 +5,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import com.example.rafiqalquran.data.DataError
 import com.example.rafiqalquran.data.DataResult
 import java.io.File
+import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
@@ -18,7 +20,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -157,6 +162,56 @@ class DhikrRepositoryTest {
     }
 
     @Test
+    fun missingHistoryValueIsAValidReadableZeroState() = runBlocking {
+        val dataStore = FailingWriteDataStore(IOException("write unavailable"))
+        val activity = DataStoreDhikrActivityRepository(dataStore, today = { today }).activity.first()
+
+        assertTrue(activity.isReadable)
+        assertEquals(0, activity.count)
+        assertTrue(activity.history.isEmpty())
+    }
+
+    @Test
+    fun anIOExceptionReadFailureIsUnreadableInsteadOfAReadableZero() = runBlocking {
+        val dataStore = FailingReadDataStore(IOException("read failed"))
+        val activity = DataStoreDhikrActivityRepository(dataStore, today = { today }).activity.first()
+
+        assertFalse(activity.isReadable)
+        assertEquals(0, activity.count)
+    }
+
+    @Test
+    fun unrelatedReadExceptionsAreNotSwallowed() = runBlocking {
+        val failure = IllegalStateException("unrelated read failure")
+        val dataStore = FailingReadDataStore(failure)
+
+        val thrown = try {
+            DataStoreDhikrActivityRepository(dataStore, today = { today }).activity.first()
+            null
+        } catch (error: IllegalStateException) {
+            error
+        }
+
+        assertTrue(thrown is IllegalStateException)
+        assertEquals("unrelated read failure", thrown?.message)
+    }
+
+    @Test
+    fun writesFailSafelyWhenTheStorageLayerCannotWrite() = runBlocking {
+        val dataStore = FailingWriteDataStore(IOException("write failed"))
+        val repository = DataStoreDhikrActivityRepository(dataStore, today = { today })
+
+        val results = listOf(
+            repository.increment(),
+            repository.undo(),
+            repository.resetToday(confirmed = true),
+        )
+
+        results.forEach { assertTrue(it is DataResult.Failure) }
+        assertEquals(3, dataStore.updateCalls)
+    }
+
+    @Test
     fun malformedHistoryIsReportedAndNeverOverwritten() = runBlocking {
         val file = uniqueFile()
         val dataStore = createDataStore(file)
@@ -167,13 +222,99 @@ class DhikrRepositoryTest {
         assertFalse(activity.isReadable)
         assertEquals(0, activity.count)
 
-        val result = repository.increment()
-        assertTrue(result is DataResult.Failure)
+        val increment = repository.increment()
+        val undo = repository.undo()
+        val reset = repository.resetToday(confirmed = true)
+        listOf(increment, undo, reset).forEach { assertTrue(it is DataResult.Failure) }
         assertEquals("{not valid json", dataStore.data.first()[historyKey])
     }
 
     @Test
-    fun historyRetentionDropsOnlyRecordsOlderThanTheDocumentedBound() {
+    fun historyNeverExceedsThirtyRecordsAndKeepsTodayAndRecentPast() {
+        val day = start.toEpochDay()
+        val past = (1L..40L).associate { offset ->
+            val epochDay = day - offset
+            epochDay to DhikrDayRecord(epochDay, DailyDhikrCatalog.entries[0].id, 1)
+        }
+        val history = DhikrHistory(days = past)
+
+        val retained = history.withRecord(day, DailyDhikrCatalog.entries[1].id, 5)
+
+        assertEquals(MAX_RETAINED_DHIKR_RECORDS, retained.days.size)
+        assertTrue(retained.days.containsKey(day))
+        assertTrue(retained.days.containsKey(day - 1))
+        assertTrue(retained.days.containsKey(day - 29))
+        assertFalse(retained.days.containsKey(day - 30))
+    }
+
+    @Test
+    fun futureDatedRecordsStayWithinTheSameThirtyRecordCap() {
+        val day = start.toEpochDay()
+        val future = (1L..40L).associate { offset ->
+            val epochDay = day + offset
+            epochDay to DhikrDayRecord(epochDay, DailyDhikrCatalog.entries[1].id, 1)
+        }
+
+        val retained = DhikrHistory(days = future).bounded(day)
+
+        assertEquals(MAX_RETAINED_DHIKR_RECORDS, retained.days.size)
+        assertTrue(retained.days.containsKey(day + 1))
+        assertTrue(retained.days.containsKey(day + 30))
+        assertFalse(retained.days.containsKey(day + 31))
+    }
+
+    @Test
+    fun mixedPastAndFutureRecordsKeepRecentPastBeforeFutureRecords() {
+        val day = start.toEpochDay()
+        val past = (1L..20L).associate { offset ->
+            val epochDay = day - offset
+            epochDay to DhikrDayRecord(epochDay, DailyDhikrCatalog.entries[0].id, 1)
+        }
+        val future = (1L..20L).associate { offset ->
+            val epochDay = day + offset
+            epochDay to DhikrDayRecord(epochDay, DailyDhikrCatalog.entries[1].id, 1)
+        }
+
+        val retained = DhikrHistory(days = past + future)
+            .withRecord(day, DailyDhikrCatalog.entries[2].id, 3)
+
+        assertEquals(MAX_RETAINED_DHIKR_RECORDS, retained.days.size)
+        assertTrue(retained.days.containsKey(day))
+        assertTrue(retained.days.containsKey(day - 20))
+        assertTrue(retained.days.containsKey(day + 9))
+        assertFalse(retained.days.containsKey(day + 10))
+    }
+
+    @Test
+    fun repeatedClockChangesCannotGrowStoredHistoryWithoutBound() {
+        val day = start.toEpochDay()
+        var history = DhikrHistory()
+        repeat(60) { offset ->
+            history = history.withRecord(
+                day + offset,
+                DailyDhikrCatalog.entries[offset % DailyDhikrCatalog.entries.size].id,
+                1,
+            )
+            assertTrue(history.days.size <= MAX_RETAINED_DHIKR_RECORDS)
+        }
+    }
+
+    @Test
+    fun snapshotAppliesTheSameBoundToPreviouslyStoredHistory() {
+        val day = start.toEpochDay()
+        val records = (0L..40L).associate { offset ->
+            val epochDay = day - offset
+            epochDay to DhikrDayRecord(epochDay, DailyDhikrCatalog.entries[0].id, 1)
+        }
+
+        val activity = DhikrHistory(records).snapshot(day)
+
+        assertEquals(MAX_RETAINED_DHIKR_RECORDS, activity.history.size)
+        assertEquals(activity.history.sortedBy { it.epochDay }, activity.history)
+    }
+
+    @Test
+    fun historyRetentionDropsRecordsOutsideTheThirtyDateWindow() {
         val day = start.toEpochDay()
         val old = day - MAX_RETAINED_DHIKR_DAYS - 1
         val future = day + 2
@@ -186,9 +327,9 @@ class DhikrRepositoryTest {
 
         val retained = history.withRecord(day, DailyDhikrCatalog.entries[2].id, 3)
 
-        assertTrue(retained.days[day] != null)
-        assertTrue(retained.days[future] != null)
-        assertTrue(retained.days[old] == null)
+        assertTrue(retained.days.containsKey(day))
+        assertTrue(retained.days.containsKey(future))
+        assertFalse(retained.days.containsKey(old))
     }
 
     @Test
@@ -219,6 +360,31 @@ class DhikrRepositoryTest {
 
     private fun uniqueFile(): File =
         File(context.filesDir, "dhikr-activity-${UUID.randomUUID()}.preferences_pb")
+
+    private class FailingReadDataStore(
+        private val failure: Throwable,
+    ) : DataStore<Preferences> {
+        override val data: Flow<Preferences> = flow { throw failure }
+
+        override suspend fun updateData(
+            transform: suspend (Preferences) -> Preferences,
+        ): Preferences = throw failure
+    }
+
+    private class FailingWriteDataStore(
+        private val failure: Throwable,
+    ) : DataStore<Preferences> {
+        var updateCalls = 0
+
+        override val data: Flow<Preferences> = flowOf(emptyPreferences())
+
+        override suspend fun updateData(
+            transform: suspend (Preferences) -> Preferences,
+        ): Preferences {
+            updateCalls++
+            throw failure
+        }
+    }
 
     private fun targetDate(): LocalDate =
         generateSequence(start) { it.plusDays(1) }

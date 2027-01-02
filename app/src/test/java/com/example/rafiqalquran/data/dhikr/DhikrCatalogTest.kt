@@ -4,6 +4,7 @@ import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DhikrCatalogTest {
@@ -48,6 +49,21 @@ class DhikrCatalogTest {
             listOf("أبو هريرة", "أبو هريرة", "أبو هريرة", "أبو موسى الأشعري"),
             DailyDhikrCatalog.entries.map { it.narrator },
         )
+    }
+
+    @Test
+    fun theFirstEntryKeepsItsDisplayedTextAndExplainsTheReverseMuslimWording() {
+        val entry = DailyDhikrCatalog.entries.first { it.id == "subhan-allah-al-azeem" }
+
+        assertEquals("سبحان الله العظيم، سبحان الله وبحمده", entry.text)
+        val note = requireNotNull(entry.sourceWordingNote)
+        assertTrue(note.contains("صحيح مسلم ٢٦٩٤"))
+        assertTrue(note.contains("سبحان الله وبحمده، سبحان الله العظيم"))
+        assertTrue(note.contains("صحيح البخاري ٦٤٠٦"))
+        assertNull(entry.targetCount)
+        assertNull(DailyDhikrCatalog.entries[1].sourceWordingNote)
+        assertNull(DailyDhikrCatalog.entries[2].sourceWordingNote)
+        assertNull(DailyDhikrCatalog.entries[3].sourceWordingNote)
     }
 
     @Test

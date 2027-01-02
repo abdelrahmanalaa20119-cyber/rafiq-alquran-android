@@ -150,6 +150,7 @@ object HomeTestTags {
     const val DhikrResetCancel = "home_dhikr_reset_cancel"
     const val DhikrSource = "home_dhikr_source"
     const val DhikrSourceClose = "home_dhikr_source_close"
+    const val DhikrSourceWordingNote = "home_dhikr_source_wording_note"
     const val Journey = "home_journey"
 }
 
