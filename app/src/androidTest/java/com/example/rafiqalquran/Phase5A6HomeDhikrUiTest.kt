@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.unit.Density
@@ -131,8 +133,33 @@ class Phase5A6HomeDhikrUiTest {
         composeTestRule.onNodeWithTag(HomeTestTags.DhikrSource).performClick()
         composeTestRule.onNodeWithText("صحيح البخاري ٣٢٩٣").assertIsDisplayed()
         composeTestRule.onNodeWithText("صحيح مسلم ٢٦٩١").assertIsDisplayed()
+        composeTestRule.onNodeWithTag(HomeTestTags.DhikrSourceWordingNote).assertDoesNotExist()
         composeTestRule.onNodeWithTag(HomeTestTags.DhikrSourceClose).performClick()
         composeTestRule.onNodeWithTag(HomeTestTags.DhikrSourceClose).assertDoesNotExist()
+    }
+
+    @Test
+    fun firstDhikrSourceDetailsExplainTheSourceSpecificWordingDifference() {
+        val entry = DailyDhikrCatalog.entries[0]
+        showHome(
+            dhikr = DhikrActivity(
+                todayEpochDay = 10L,
+                entry = entry,
+                count = 0,
+            ),
+        )
+
+        scrollTo(HomeTestTags.Dhikr)
+        composeTestRule.onNodeWithText(entry.text).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(HomeTestTags.DhikrSource).performClick()
+        composeTestRule.onNodeWithText("صحيح البخاري ٦٤٠٦").assertIsDisplayed()
+        composeTestRule.onNodeWithText("صحيح مسلم ٢٦٩٤").assertIsDisplayed()
+        composeTestRule.onNodeWithTag(HomeTestTags.DhikrSourceWordingNote)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("سبحان الله وبحمده، سبحان الله العظيم", substring = true)
+        composeTestRule.onAllNodesWithText("الراوي: أبو هريرة").assertCountEquals(2)
+        composeTestRule.onNodeWithTag(HomeTestTags.DhikrSourceClose).performClick()
     }
 
     @Test

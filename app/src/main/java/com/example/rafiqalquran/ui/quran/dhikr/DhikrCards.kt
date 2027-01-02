@@ -341,6 +341,15 @@ private fun DhikrSourceDialog(entry: DhikrEntry, onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                entry.sourceWordingNote?.let { note ->
+                    Spacer(modifier = Modifier.height(RafiqSpacing.md))
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag(HomeTestTags.DhikrSourceWordingNote),
+                    )
+                }
                 Spacer(modifier = Modifier.height(RafiqSpacing.lg))
                 TextButton(
                     onClick = onDismiss,

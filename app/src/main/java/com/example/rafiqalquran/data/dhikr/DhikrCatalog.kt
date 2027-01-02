@@ -18,6 +18,9 @@ data class DhikrReference(
  *
  * [targetCount] is populated only when the supplied narration itself states a number. It is not
  * inferred from a collection, a theme, or a desired daily habit.
+ *
+ * [sourceWordingNote] is reserved for a factual source-specific wording difference, such as the
+ * reversed phrase order in Sahih Muslim 2694. It never changes the displayed narration.
  */
 data class DhikrEntry(
     val id: String,
@@ -25,6 +28,7 @@ data class DhikrEntry(
     val references: List<DhikrReference>,
     val narrator: String,
     val targetCount: Int? = null,
+    val sourceWordingNote: String? = null,
 ) {
     init {
         require(id.isNotBlank())
@@ -32,6 +36,7 @@ data class DhikrEntry(
         require(references.isNotEmpty())
         require(narrator.isNotBlank())
         require(targetCount == null || targetCount > 0)
+        require(sourceWordingNote == null || sourceWordingNote.isNotBlank())
     }
 }
 
@@ -53,6 +58,7 @@ object DailyDhikrCatalog {
                 DhikrReference(collection = "صحيح مسلم", hadithNumber = 2694),
             ),
             narrator = "أبو هريرة",
+            sourceWordingNote = "صحيح مسلم ٢٦٩٤ يورد اللفظين بترتيب معكوس: «سبحان الله وبحمده، سبحان الله العظيم»، أما النص المعروض فيطابق رواية صحيح البخاري ٦٤٠٦.",
         ),
         DhikrEntry(
             id = "subhan-allah-wa-bihamdih",
